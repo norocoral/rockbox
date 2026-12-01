@@ -72,6 +72,14 @@
 #include "system-iriver.h"
 #endif
 
+#if defined(INNIOASIS_Y1)
+#include "liby1.h"
+static bool plugin_y1_ipod_photo_get_info(int idx, void *out_info)
+{
+    return y1_ipod_photo_get_info(idx, (struct y1_ipod_photo_info *)out_info);
+}
+#endif
+
 static unsigned int plugin_dynamic_colors_resolve(unsigned int color)
 {
     return dynamic_colors_resolve(color);
@@ -900,6 +908,11 @@ static const struct plugin_api rockbox_api = {
     /* new stuff at the end, sort into place next time
        the API gets incompatible */
     plugin_dynamic_colors_resolve,
+#if defined(INNIOASIS_Y1)
+    y1_ipod_photo_count,
+    plugin_y1_ipod_photo_get_info,
+    y1_ipod_photo_load_rgb565,
+#endif
 };
 
 static int plugin_buffer_handle;

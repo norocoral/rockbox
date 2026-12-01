@@ -63,6 +63,9 @@
 #include "pcm_record.h"
 #endif
 #include "language.h"
+#if defined(INNIOASIS_Y1)
+#include "liby1.h"
+#endif
 #include "usb.h"
 #if CONFIG_TUNER
 #include "radio.h"
@@ -473,18 +476,33 @@ const char *get_id3_token(struct wps_token *token, struct mp3entry *id3,
                     return "?";
                 return buf;
             case SKIN_TOKEN_TRACK_TIME_ELAPSED:
+#if defined(INNIOASIS_Y1)
+                if (y1_bt_is_receiver_mode() && length == 0 && elapsed == 0)
+                    return NULL;
+#endif
                 if (intval && limit == TOKEN_VALUE_ONLY)
                     *intval = elapsed/1000;
                 format_time(buf, buf_size, elapsed);
                 return buf;
 
             case SKIN_TOKEN_TRACK_TIME_REMAINING:
-                if (intval && limit == TOKEN_VALUE_ONLY)
-                    *intval = (length - elapsed)/1000;
-                format_time(buf, buf_size, length - elapsed);
+#if defined(INNIOASIS_Y1)
+                if (y1_bt_is_receiver_mode() && length == 0)
+                    return NULL;
+#endif
+                {
+                    unsigned long rem = (length > elapsed) ? (length - elapsed) : 0;
+                    if (intval && limit == TOKEN_VALUE_ONLY)
+                        *intval = rem/1000;
+                    format_time(buf, buf_size, rem);
+                }
                 return buf;
 
             case SKIN_TOKEN_TRACK_LENGTH:
+#if defined(INNIOASIS_Y1)
+                if (y1_bt_is_receiver_mode() && length == 0)
+                    return NULL;
+#endif
                 if (intval && limit == TOKEN_VALUE_ONLY)
                     *intval = length/1000;
                 format_time(buf, buf_size, length);
@@ -505,6 +523,10 @@ const char *get_id3_token(struct wps_token *token, struct mp3entry *id3,
 
             case SKIN_TOKEN_PLAYLIST_ELAPSED_PERCENT:
             {
+#if defined(INNIOASIS_Y1)
+                if (y1_bt_is_receiver_mode())
+                    return NULL;
+#endif
                 unsigned long pl_elapsed, pl_total;
                 if (!wps_get_playlist_percent(id3, elapsed,
                                               &pl_elapsed, &pl_total)
@@ -1327,6 +1349,10 @@ const char *get_token_value(struct gui_wps *gwps,
                                    (char*)P2STR(ID2P(token->value.i)) : "<ERR>";
 
         case SKIN_TOKEN_PLAYLIST_ENTRIES:
+#if defined(INNIOASIS_Y1)
+            if (y1_bt_is_receiver_mode())
+                return NULL;
+#endif
             numeric_ret = playlist_amount();
             itoa_buf(buf, buf_size, numeric_ret);
             numeric_buf = buf;
@@ -1374,9 +1400,17 @@ const char *get_token_value(struct gui_wps *gwps,
         case SKIN_TOKEN_LIST_NEEDS_SCROLLBAR:
             return skinlist_needs_scrollbar(gwps->display->screen_type) ? "s" : "";
         case SKIN_TOKEN_PLAYLIST_NAME:
+#if defined(INNIOASIS_Y1)
+            if (y1_bt_is_receiver_mode())
+                return NULL;
+#endif
             return playlist_name(NULL, buf, buf_size);
 
         case SKIN_TOKEN_PLAYLIST_POSITION:
+#if defined(INNIOASIS_Y1)
+            if (y1_bt_is_receiver_mode())
+                return NULL;
+#endif
             numeric_ret = playlist_get_display_index()+offset;
             itoa_buf(buf, buf_size, numeric_ret);
             numeric_buf = buf;
@@ -1384,6 +1418,10 @@ const char *get_token_value(struct gui_wps *gwps,
 
         case SKIN_TOKEN_PLAYLIST_PERCENT:
         {
+#if defined(INNIOASIS_Y1)
+            if (y1_bt_is_receiver_mode())
+                return NULL;
+#endif
             int playlist_amt = playlist_amount();
             if (playlist_amt <= 0)
                 return NULL;
@@ -1404,6 +1442,10 @@ const char *get_token_value(struct gui_wps *gwps,
             goto gtv_ret_numeric_tag_info;
         }
         case SKIN_TOKEN_PLAYLIST_SHUFFLE:
+#if defined(INNIOASIS_Y1)
+            if (y1_bt_is_receiver_mode())
+                return NULL;
+#endif
             if ( global_settings.playlist_shuffle )
                 return "s";
             else
@@ -1572,6 +1614,10 @@ const char *get_token_value(struct gui_wps *gwps,
         }
 
         case SKIN_TOKEN_REPEAT_MODE:
+#if defined(INNIOASIS_Y1)
+            if (y1_bt_is_receiver_mode())
+                return NULL;
+#endif
             itoa_buf(buf, buf_size, global_settings.repeat_mode);
             numeric_ret = global_settings.repeat_mode + 1;
             numeric_buf = buf;

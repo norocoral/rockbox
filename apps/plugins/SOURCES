@@ -211,6 +211,7 @@ superdom.c
 
 #if defined(INNIOASIS_Y1)
 y1_video.c
+y1_photos.c
 #endif
 
 #ifdef HAVE_TEST_PLUGINS /* enable in advanced build options */

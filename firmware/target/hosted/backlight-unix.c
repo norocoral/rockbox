@@ -107,6 +107,9 @@ static int last_bl = -1;
 
 static void y1_enter_kernel_early_suspend(void)
 {
+    extern void y1_audio_suspend_if_idle(void);
+    if (!y1_playback_active())
+        y1_audio_suspend_if_idle();
     y1_display_enter_early_suspend();
     if (!y1_playback_active())
         y1_power_set_idle_sleep(true);
@@ -134,8 +137,9 @@ int y1_get_effective_brightness(void)
         if (idx < (int)(sizeof(hold_brightness_table)/sizeof(hold_brightness_table[0])))
             return hold_brightness_table[idx];
     }
-    return current_brightness > 0 ? current_brightness :
-           (backlight_brightness > 0 ? backlight_brightness : DEFAULT_BRIGHTNESS_SETTING);
+    if (backlight_brightness > 0)
+        return backlight_brightness;
+    return current_brightness > 0 ? current_brightness : DEFAULT_BRIGHTNESS_SETTING;
 }
 #endif
 
@@ -165,18 +169,19 @@ void backlight_hw_on(void)
         if (sysfs_bl_power)
             sysfs_set_int(sysfs_bl_power, last_bl);
 #if defined(BACKLIGHT_INNIOASIS)
-        y1_set_screen_off_power_mode(false);
         y1_exit_kernel_early_suspend();
 #endif
 #ifdef HAVE_LCD_ENABLE
         lcd_enable(true);
 #endif
 #if defined(BACKLIGHT_INNIOASIS)
+#ifndef HAVE_LCD_ENABLE
         lcd_update();
+#endif
         int target_br = y1_get_effective_brightness();
         int hw_val = (target_br * 255) / 100;
-        if (hw_val < 3)
-            hw_val = 3;
+        if (hw_val < 8)
+            hw_val = 8;
         write_bl_hw(hw_val);
 #endif
     } else {
@@ -187,6 +192,8 @@ void backlight_hw_on(void)
 #if defined(BACKLIGHT_INNIOASIS)
         int target_br = y1_get_effective_brightness();
         int hw_val = (target_br * 255) / 100;
+        if (hw_val < 8)
+            hw_val = 8;
         write_bl_hw(hw_val);
 #endif
     }
@@ -223,7 +230,7 @@ void backlight_hw_off(void)
         if (sysfs_bl_power)
             sysfs_set_int(sysfs_bl_power, off_pct > 0 ? BACKLIGHT_POWER_REDUCED : BACKLIGHT_POWER_OFF);
 #ifdef HAVE_LCD_SLEEP
-        if (off_pct == 0)
+        if (off_pct == 0 && global_settings.lcd_sleep_after_backlight_off == 0)
             lcd_sleep();
 #endif
     }
@@ -247,7 +254,7 @@ void backlight_hw_brightness(int brightness)
     if (brightness < MIN_BRIGHTNESS_SETTING)
         brightness = MIN_BRIGHTNESS_SETTING;
 
-    if (brightness > 0)
+    if (brightness > 0 && brightness == backlight_brightness)
         current_brightness = brightness;
 
 #if defined(BACKLIGHT_INNIOASIS)
@@ -264,7 +271,9 @@ void backlight_hw_brightness(int brightness)
 #endif
             lcd_update();
         }
-        int eff = y1_get_effective_brightness();
+        int eff = (brightness > 0 && brightness < backlight_brightness)
+                  ? brightness
+                  : y1_get_effective_brightness();
         int hw_val = (eff * 255) / 100;
         write_bl_hw(hw_val);
     }

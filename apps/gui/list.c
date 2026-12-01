@@ -57,6 +57,8 @@ static struct gui_synclist *abc_name_owner;
 static list_get_name *abc_name_callback;
 
 #if defined(INNIOASIS_Y1) && defined(HAVE_LCD_COLOR)
+extern bool y1_wheel_pads_is_enabled(void);
+
 #define SCROLL_ABC_OVERLAY_TICKS (2 * HZ)
 #define SCROLL_ABC_RADIUS 26
 
@@ -65,6 +67,8 @@ static long scroll_abc_overlay_tick;
 static bool scroll_abc_overlay_visible;
 static struct gui_synclist *scroll_abc_overlay_owner;
 static long scroll_abc_last_wheel_tick;
+static int scroll_y1_last_dir;
+static int scroll_y1_abc_div;
 
 static bool scroll_abc_is_fast_wheel_action(void)
 {
@@ -72,7 +76,22 @@ static bool scroll_abc_is_fast_wheel_action(void)
     if (!(button & (BUTTON_SCROLL_FWD | BUTTON_SCROLL_BACK)))
     {
         scroll_abc_last_wheel_tick = 0;
+        scroll_y1_last_dir = 0;
         return false;
+    }
+
+    if (y1_wheel_pads_is_enabled())
+    {
+        int dir = (button & BUTTON_SCROLL_FWD) ? 1 : -1;
+        long dt = current_tick - scroll_abc_last_wheel_tick;
+        bool same_dir = dir == scroll_y1_last_dir &&
+                        scroll_abc_last_wheel_tick != 0 && dt > 0;
+        unsigned long velocity_steps_s_x10 = same_dir
+                                                 ? (10UL * HZ) / dt
+                                                 : 0;
+        scroll_y1_last_dir = dir;
+        scroll_abc_last_wheel_tick = current_tick;
+        return velocity_steps_s_x10 >= 125;
     }
 
     bool fast = (button & BUTTON_REPEAT) ||
@@ -985,6 +1004,7 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
         !scroll_abc_overlay_active())
     {
         scroll_abc_overlay_visible = false;
+        scroll_y1_abc_div = 0;
         gui_synclist_draw(lists);
     }
 #endif
@@ -1000,6 +1020,14 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
 
     if (action != ACTION_TOUCHSCREEN)
     {
+#if defined(INNIOASIS_Y1) && defined(HAVE_LCD_COLOR)
+        if (y1_wheel_pads_is_enabled())
+        {
+            next_item_modifier = 1;
+            last_accel_tick = 0;
+        }
+        else
+#endif
         if (global_settings.list_accel_start_delay)
         {
             int start_delay = global_settings.list_accel_start_delay * HZ;
@@ -1021,6 +1049,15 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
                 last_accel_tick = 0;
             }
         }
+    }
+#endif
+#if defined(INNIOASIS_Y1) && defined(HAVE_LCD_COLOR)
+    if (y1_wheel_pads_is_enabled() &&
+        (action == ACTION_STD_PREV || action == ACTION_STD_NEXT ||
+         action == ACTION_STD_PREVREPEAT || action == ACTION_STD_NEXTREPEAT))
+    {
+        /* Speed, Acceleration, and Inertia are enforced centrally by liby1 */
+        next_item_modifier = 1;
     }
 #endif
 #if defined(HAVE_TOUCHSCREEN)
@@ -1079,13 +1116,27 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
 #if defined(INNIOASIS_Y1) && defined(HAVE_LCD_COLOR)
             if (lists->scroll_abc && global_settings.scroll_abc &&
                 (scroll_abc_is_engaged(lists) ||
-                 next_item_modifier > 1 || scroll_abc_is_fast_wheel_action()) &&
-                scroll_abc_move(lists, -1, allow_wrap))
+                 next_item_modifier > 1 || scroll_abc_is_fast_wheel_action()))
             {
-                gui_synclist_draw(lists);
-                yield();
-                *actionptr = ACTION_STD_PREV;
-                return true;
+                bool already = scroll_abc_is_engaged(lists);
+                if (already && y1_wheel_pads_is_enabled())
+                {
+                    scroll_y1_abc_div ^= 1;
+                    if (scroll_y1_abc_div)
+                    {
+                        scroll_abc_overlay_tick = current_tick;
+                        yield();
+                        *actionptr = ACTION_STD_PREV;
+                        return true;
+                    }
+                }
+                if (scroll_abc_move(lists, -1, allow_wrap))
+                {
+                    gui_synclist_draw(lists);
+                    yield();
+                    *actionptr = ACTION_STD_PREV;
+                    return true;
+                }
             }
 #endif
             gui_list_select_at_offset(lists, -next_item_modifier, allow_wrap);
@@ -1104,13 +1155,27 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
 #if defined(INNIOASIS_Y1) && defined(HAVE_LCD_COLOR)
             if (lists->scroll_abc && global_settings.scroll_abc &&
                 (scroll_abc_is_engaged(lists) ||
-                 next_item_modifier > 1 || scroll_abc_is_fast_wheel_action()) &&
-                scroll_abc_move(lists, 1, allow_wrap))
+                 next_item_modifier > 1 || scroll_abc_is_fast_wheel_action()))
             {
-                gui_synclist_draw(lists);
-                yield();
-                *actionptr = ACTION_STD_NEXT;
-                return true;
+                bool already = scroll_abc_is_engaged(lists);
+                if (already && y1_wheel_pads_is_enabled())
+                {
+                    scroll_y1_abc_div ^= 1;
+                    if (scroll_y1_abc_div)
+                    {
+                        scroll_abc_overlay_tick = current_tick;
+                        yield();
+                        *actionptr = ACTION_STD_NEXT;
+                        return true;
+                    }
+                }
+                if (scroll_abc_move(lists, 1, allow_wrap))
+                {
+                    gui_synclist_draw(lists);
+                    yield();
+                    *actionptr = ACTION_STD_NEXT;
+                    return true;
+                }
             }
 #endif
             gui_list_select_at_offset(lists, next_item_modifier, allow_wrap);

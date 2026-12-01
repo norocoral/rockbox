@@ -307,6 +307,22 @@ static volatile bool pcm_thread_exit = false;
 static const void *pcm_data = NULL;
 static size_t pcm_size = 0;
 
+void y1_audio_suspend_if_idle(void)
+{
+    pthread_mutex_lock(&pcm_mtx);
+    bool idle = (dma_stopped == 1) && !y1_audio_receiver_is_active();
+    pthread_mutex_unlock(&pcm_mtx);
+    if (idle) {
+        y1_audio_set_output_enabled(false);
+        y1_audio_set_deep_idle(true);
+        pthread_mutex_lock(&pcm_mtx);
+        pthread_cond_signal(&pcm_cond);
+        pthread_mutex_unlock(&pcm_mtx);
+    }
+}
+
+static volatile bool idle_sleep_pending = false;
+
 static void *pcm_worker(void *arg)
 {
     (void)arg;
@@ -317,26 +333,39 @@ static void *pcm_worker(void *arg)
         while ((dma_stopped == 1 || dma_locked == 1) &&
                !y1_audio_receiver_is_active() && !pcm_thread_exit)
         {
-            if (audio_output_enabled)
+            if (audio_output_enabled ||
+                (idle_sleep_pending && y1_display_is_early_suspended()))
             {
                 struct timespec ts;
-                clock_gettime(CLOCK_REALTIME, &ts);
+                clock_gettime(CLOCK_MONOTONIC, &ts);
                 /* Keep DAC powered for 30s while screen is awake so track
                  * changes, scrubbing, and menu resume don't power-cycle the
                  * headphone amp; use 2s when screen is suspended for power saving. */
                 ts.tv_sec += y1_display_is_early_suspended() ? 2 : 30;
                 int rc = pthread_cond_timedwait(&pcm_cond, &pcm_mtx, &ts);
                 if (rc == ETIMEDOUT && dma_stopped == 1 &&
-                    !y1_audio_receiver_is_active() && audio_output_enabled)
+                    !y1_audio_receiver_is_active())
                 {
+                    bool need_close = audio_output_enabled;
                     pthread_mutex_unlock(&pcm_mtx);
-                    y1_audio_set_output_enabled(false);
+                    if (need_close)
+                        y1_audio_set_output_enabled(false);
                     y1_audio_set_deep_idle(true);
-                    if (y1_display_is_early_suspended() &&
-                        !y1_usb_is_storage_attached() &&
-                        !y1_button_hold_active())
+                    bool did_sleep = false;
+                    if (!y1_display_is_early_suspended() ||
+                        y1_usb_is_storage_attached() ||
+                        y1_bt_is_receiver_mode())
+                    {
+                        did_sleep = true; /* nothing left to pend */
+                    }
+                    else if (!y1_button_hold_active())
+                    {
                         y1_power_set_idle_sleep(true);
+                        did_sleep = true;
+                    }
                     pthread_mutex_lock(&pcm_mtx);
+                    if (did_sleep)
+                        idle_sleep_pending = false;
                 }
             }
             else
@@ -360,7 +389,7 @@ static void *pcm_worker(void *arg)
                 (avail == 0 || (bt_receiver_prefilling && avail < Y1_BT_PCM_PREFILL_FRAMES)))
             {
                 struct timespec ts;
-                clock_gettime(CLOCK_REALTIME, &ts);
+                clock_gettime(CLOCK_MONOTONIC, &ts);
                 ts.tv_nsec += 50 * 1000 * 1000;
                 if (ts.tv_nsec >= 1000000000L) {
                     ts.tv_sec += 1;
@@ -437,7 +466,7 @@ static void *pcm_worker(void *arg)
         {
             if (!pcm_play_dma_complete_callback(PCM_DMAST_OK, &pcm_data, &pcm_size))
             {
-                usleep(4000);
+                usleep(10000);
                 continue;
             }
             pcm_play_dma_status_callback(PCM_DMAST_STARTED);
@@ -588,13 +617,14 @@ static void sink_unlock(void)
 
 static void sink_dma_init(void)
 {
-    if (!y1_audio_is_open()) {
-        if (y1_audio_open(current_sampr) == 0) {
-            audio_output_enabled = true;
-            y1_audio_set_hp_analog_gain(vol_cb_to_hp_idx(pending_vol_l),
-                                        vol_cb_to_hp_idx(pending_vol_r));
-        }
-    }
+    /* Defer opening /dev/eac until first playback so booting into idle
+     * doesn't power on the MT6323 DAC and headphone amp unnecessarily. */
+    pthread_condattr_t attr;
+    pthread_condattr_init(&attr);
+    pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+    pthread_cond_init(&pcm_cond, &attr);
+    pthread_cond_init(&bt_pcm_cond, &attr);
+    pthread_condattr_destroy(&attr);
 
     pcm_thread_exit = false;
     dma_stopped = 1;
@@ -633,6 +663,7 @@ static void sink_dma_start(const void *addr, size_t size)
         y1_audio_set_deep_idle(true);
 
     pthread_mutex_lock(&pcm_mtx);
+    idle_sleep_pending = false;
     dma_stopped = 0;
     pthread_mutex_unlock(&pcm_mtx);
 
@@ -658,6 +689,9 @@ static void sink_dma_stop(void)
     dma_stopped = 1;
     pcm_data = NULL;
     pcm_size = 0;
+    if (y1_display_is_early_suspended())
+        idle_sleep_pending = true;
+    pthread_cond_signal(&pcm_cond);
     pthread_mutex_unlock(&pcm_mtx);
 
     if (y1_audio_is_open())

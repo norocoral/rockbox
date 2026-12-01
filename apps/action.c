@@ -819,19 +819,10 @@ static inline void do_key_lock(bool lock)
     button_clear_queue();
 #if defined(INNIOASIS_Y1) && !defined(BOOTLOADER)
     waking_from_screen_off = false;
-    if (!lock)
-    {
-        y1_set_touch_scanning(true);
-    }
-    else if (!has_flag(action_last.softlock_mask, SEL_ACTION_ENABLED) ||
-              has_flag(action_last.softlock_mask, SEL_ACTION_NOTOUCH))
-    {
-        y1_set_touch_scanning(false);
-    }
-    else
-    {
-        y1_set_touch_scanning(true);
-    }
+    /* Keep /proc/tpd_keys_enable=1 even when locked so double-clicking MENU
+     * (on mtk-tpd-kpd) can always unhold; Rockbox software lock filters all
+     * other wheel/button events. */
+    y1_set_touch_scanning(true);
 #endif
 #if defined(HAVE_TOUCHPAD) || defined(HAVE_TOUCHSCREEN)
  /* disable touch device on keylock if std behavior or selected disable touch */

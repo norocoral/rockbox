@@ -103,6 +103,10 @@ void power_off(void)
 {
     backlight_hw_off();
     button_close_device();
+#if defined(INNIOASIS_Y1)
+    extern void y1_shutdown(void);
+    y1_shutdown();
+#endif
     sync();
     reboot(RB_POWER_OFF);
     system("/bin/busybox poweroff -f");
@@ -140,6 +144,10 @@ void system_reboot(void)
 {
     backlight_hw_off();
     button_close_device();
+#if defined(INNIOASIS_Y1)
+    extern void y1_shutdown(void);
+    y1_shutdown();
+#endif
     sync();
     reboot(RB_AUTOBOOT);
     system("/bin/busybox reboot -f");

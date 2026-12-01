@@ -39,6 +39,7 @@ void interrupt(void);
 
 #if defined(INNIOASIS_Y1)
 #include "innioasis/y1/bt-y1.h"
+#include "liby1.h"
 extern bool y1_is_screen_sleeping(void);
 extern bool y1_playback_active(void);
 extern int  y1_wait_for_input_events(int timeout_ms);
@@ -114,10 +115,17 @@ void sim_exit_irq_handler(void)
     interrupt();
 }
 
+#ifndef CLOCK_BOOTTIME
+#define CLOCK_BOOTTIME 7
+#endif
+
 static uint64_t monotonic_ms(void)
 {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    /* Prefer CLOCK_BOOTTIME so elapsed time includes Linux mem suspend
+     * duration and idle auto-poweroff fires accurately after suspend. */
+    if (clock_gettime(CLOCK_BOOTTIME, &ts) != 0)
+        clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000ULL);
 }
 
@@ -126,7 +134,9 @@ static int y1_idle_tick_timeout_ms(uint64_t now_ms, uint64_t last_active_ms)
 {
     if (now_ms - last_active_ms < 2000ULL)
         return 0;
-    if (!y1_is_screen_sleeping())
+    /* Wait until early_suspend has actually completed so lcd_sleep_timer
+     * and backlight timeouts always tick on schedule before entering 30s poll. */
+    if (!y1_is_screen_sleeping() || !y1_display_is_early_suspended())
         return 0;
     if (y1_bt_is_scanning() || y1_button_hold_active())
         return 0;
@@ -160,11 +170,11 @@ static void *tick_worker(void *arg)
             long ticks_elapsed = (long)(elapsed_ms / iv_ms);
             if (ticks_elapsed < 1)
                 ticks_elapsed = 1;
-            if (ticks_elapsed > 1)
-                current_tick += (ticks_elapsed - 1);
-            if (ev > 0 || elapsed_ms > (uint64_t)sleep_ms + 50 || y1_button_hold_active())
+            if (ev > 0 || y1_button_hold_active())
                 last_active_ms = after_ms;
             sim_enter_irq_handler();
+            if (ticks_elapsed > 1)
+                current_tick += (ticks_elapsed - 1);
             call_tick_tasks();
             sim_exit_irq_handler();
             continue;

@@ -843,6 +843,10 @@ bool skin_has_sbs(struct gui_wps *gwps)
 /* Enter button loop updating peak meter at a high refresh rate */
 int skin_wait_for_action(enum skinnable_screens skin, int context, int timeout)
 {
+#ifdef HAVE_LCD_ENABLE
+    if (!lcd_active())
+        return get_action(context, timeout);
+#endif
     bool peak_meter_enabled = false;
     FOR_NB_SCREENS(i)
         peak_meter_enabled |= skin_get_gwps(skin, i)->data->peak_meter_enabled;

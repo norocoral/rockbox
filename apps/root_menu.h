@@ -71,6 +71,7 @@ enum {
 #if defined(INNIOASIS_Y1)
     GO_TO_BT_RECEIVER,
     GO_TO_VIDEOS,
+    GO_TO_PHOTOS,
     GO_TO_SHUFFLE_DATABASE
 #endif
 };

@@ -232,6 +232,12 @@ void button_init_device(void)
 #if defined(INNIOASIS_Y1)
     if (!center_button_wakeup_enabled)
         y1_log("[button-devinput] Center-button wake source unavailable; suspend disabled\n");
+    {
+        struct y1_wheel_config wcfg;
+        y1_wheel_reload_config();
+        y1_wheel_get_config(&wcfg);
+        y1_wheel_pads_set_enabled(wcfg.smooth_enabled != 0);
+    }
 #endif
 #if defined(HAVE_CUSTOM_KEY_HANDLER)
     y1_mfb_init();
@@ -399,6 +405,15 @@ int button_read_device(BDATA)
                         if (!is_accdet_dev[i] && event.value &&
                             y1_display_is_early_suspended())
                             raw_wake_key = true;
+                        {
+                            extern bool is_keys_locked(void);
+                            if (!is_accdet_dev[i] && event.value &&
+                                !is_keys_locked() &&
+                                !y1_display_is_early_suspended() &&
+                                y1_wheel_pads_is_enabled() &&
+                                !y1_wheel_button_allowed(y1_input_map_keycode(event.code)))
+                                break;
+                        }
 #endif
 #if defined(HAVE_CUSTOM_KEY_HANDLER)
                         if (button_handle_key_event(event.code, event.value, is_accdet_dev[i]))
@@ -413,10 +428,15 @@ int button_read_device(BDATA)
                         if(event.value) {
 #ifdef HAVE_SCROLLWHEEL
                             /* Filter out wheel ticks */
-                            if (bmap & BUTTON_SCROLL_BACK)
-                                wheel_ticks--;
-                            else if (bmap & BUTTON_SCROLL_FWD)
-                                wheel_ticks++;
+#if defined(INNIOASIS_Y1)
+                            if (!y1_wheel_pads_is_enabled())
+#endif
+                            {
+                                if (bmap & BUTTON_SCROLL_BACK)
+                                    wheel_ticks--;
+                                else if (bmap & BUTTON_SCROLL_FWD)
+                                    wheel_ticks++;
+                            }
                             bmap &= ~(BUTTON_SCROLL_BACK|BUTTON_SCROLL_FWD);
 #endif
 #ifdef BUTTON_DELAY_RELEASE
@@ -517,13 +537,39 @@ int button_read_device(BDATA)
         pending_release &= newly_pressed;
         if (!pending_release)
             pending_release_ticks = 0;
+
+        /* On MT6572, PMIC/RTC/battery gauge IRQs periodically wake the kernel
+         * from mem suspend without any user button press. If no input event
+         * arrived yet, wait up to 20ms for an in-flight wake-key EV_KEY; if
+         * still silent, treat this as a non-input kernel IRQ and return
+         * straight to mem suspend without waking the screen! */
+        if (!raw_wake_key && newly_pressed == 0
+#ifdef HAVE_SCROLLWHEEL
+            && wheel_ticks == 0
+#endif
+           ) {
+            if (poll(poll_fds, num_devices, 20) > 0) {
+                for (int i = 0; i < num_devices; i++) {
+                    if (poll_fds[i].fd >= 0 && (poll_fds[i].revents & POLLIN) &&
+                        !is_accdet_dev[i]) {
+                        raw_wake_key = true;
+                        break;
+                    }
+                }
+            }
+            if (!raw_wake_key) {
+                extern bool y1_playback_active(void);
+                if (!y1_playback_active())
+                    y1_power_set_idle_sleep(true);
+                mem_resumed = false;
+            }
+        }
     }
 
-    /* Grab userspace wakelock and turn backlight on immediately on any wake
-     * input or mem-suspend resume so a single click wakes the screen even
-     * after deep sleep (5+ sec), unless selective backlight actions are active
-     * (in which case action.c decides whether to wake the screen). */
-    if ((mem_resumed || raw_wake_key || newly_pressed != 0
+    /* Grab userspace wakelock and turn backlight on immediately on any real
+     * wake input so a single click wakes the screen even after deep sleep,
+     * unless selective backlight actions are active. */
+    if ((raw_wake_key || newly_pressed != 0
 #ifdef HAVE_SCROLLWHEEL
          || wheel_ticks != 0
 #endif
@@ -531,10 +577,9 @@ int button_read_device(BDATA)
         extern bool is_keys_locked(void);
         extern bool y1_playback_active(void);
         if (!is_keys_locked() || (backlight_get_current_timeout() >= 0)) {
-            y1_power_set_idle_sleep(false);
             if (!global_settings.bl_selective_actions || is_keys_locked() ||
-                (newly_pressed & BUTTON_SELECT) ||
-                (mem_resumed && newly_pressed == 0 && !raw_wake_key)) {
+                (newly_pressed & BUTTON_SELECT)) {
+                y1_power_set_idle_sleep(false);
                 backlight_on();
                 buttonlight_on();
                 if (!is_keys_locked() && global_settings.bl_filter_first_keypress) {
@@ -548,8 +593,11 @@ int button_read_device(BDATA)
                             pending_release_ticks = 0;
                     }
                 }
+                reset_poweroff_timer();
+            } else if (mem_resumed && !y1_playback_active()) {
+                /* Selective backlight ignored this key: return to sleep without leaking rockbox_active */
+                y1_power_set_idle_sleep(true);
             }
-            reset_poweroff_timer();
         } else if (mem_resumed && !y1_playback_active()) {
             /* Locked in HOLD with backlight-on-hold=off: go right back to sleep
              * without grabbing rockbox_active wakelock. */
@@ -559,6 +607,13 @@ int button_read_device(BDATA)
 #endif
 
 #ifdef HAVE_SCROLLWHEEL
+#if defined(INNIOASIS_Y1)
+    if (y1_wheel_pads_is_enabled() && !y1_display_is_early_suspended()) {
+        int pad_steps = 0;
+        if (y1_wheel_pads_poll_delta(&pad_steps, 16) && pad_steps != 0)
+            wheel_ticks += pad_steps;
+    }
+#endif
     /* Reset backlight and poweroff timers */
     if (wheel_ticks) {
         extern bool is_keys_locked(void);

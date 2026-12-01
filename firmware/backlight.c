@@ -444,22 +444,12 @@ static void backlight_setup_fade_up(void)
 {
     if (backlight_fading_type & FADING_UP)
     {
-#if defined(INNIOASIS_Y1)
-        /* Wake immediately at full configured brightness instead of stepping
-         * down to MIN_BRIGHTNESS_SETTING and fading up slowly across deep sleep. */
-        backlight_fading_state = NOT_FADING;
-        _backlight_fade_update_state(backlight_brightness);
-        backlight_hw_on();
-        backlight_hw_brightness(backlight_brightness);
-        return;
-#else
         if (backlight_fading_state == NOT_FADING)
         {
             /* make sure the backlight is at lowest level */
             backlight_hw_on();
         }
         backlight_fading_state = FADING_UP;
-#endif
     }
     else
     {
@@ -1048,6 +1038,10 @@ void lcd_set_sleep_after_backlight_off(int timeout_seconds)
         lcd_sleep_timer = 1; /* Always - sleep next tick */
     else
         lcd_sleep_timer = lcd_sleep_timeout; /* other */
+#if defined(INNIOASIS_Y1)
+    if (lcd_sleep_timer > 0)
+        queue_post(&backlight_queue, SYS_TIMEOUT, 0);
+#endif
 }
 #endif /* HAVE_LCD_SLEEP_SETTING */
 

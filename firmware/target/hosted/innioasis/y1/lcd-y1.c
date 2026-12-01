@@ -82,8 +82,10 @@ bool y1_playback_active(void)
 {
     int stat = audio_status();
     if (y1_bt_is_receiver_mode()) {
-        uint8_t play_status = y1_bt_receiver_get_play_status();
-        return play_status == 1 || play_status == 3 || play_status == 4;
+        /* Always keep userspace awake while acting as a Bluetooth receiver:
+         * many phones/apps don't report AVRCP play status, and mem suspend
+         * freezes /dev/stpbt RX and cuts audio immediately. */
+        return true;
     }
     return (stat & AUDIO_STATUS_PLAY) && !(stat & AUDIO_STATUS_PAUSE);
 }

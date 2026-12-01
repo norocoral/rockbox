@@ -124,13 +124,11 @@ int usb_detect(void)
 {
     static long last_usb_check_tick = 0;
     static bool cached_present = false;
+    static bool cached_serial = false;
     extern volatile long current_tick;
     extern void backlight_on(void);
     extern void buttonlight_on(void);
     extern void reset_poweroff_timer(void);
-
-    if (y1_is_serial_terminal_session())
-        return USB_EXTRACTED;
 
     long now = current_tick;
     long interval = HZ / 4; /* 250ms: fast wake & mount even from sleep */
@@ -139,7 +137,8 @@ int usb_detect(void)
     {
         bool prev_present = cached_present;
         last_usb_check_tick = now ? now : 1;
-        cached_present = y1_power_usb_data_online();
+        cached_serial = y1_is_serial_terminal_session();
+        cached_present = cached_serial ? false : y1_power_usb_data_online();
 
         /* Wake screen & grab wakelock immediately on USB insertion edge so
          * kernel autosleep cannot re-suspend during USB_DEBOUNCE_POLL. */
@@ -155,7 +154,7 @@ int usb_detect(void)
         }
     }
 
-    if (!cached_present)
+    if (cached_serial || !cached_present)
     {
         y1_charge_only = false;
         return USB_EXTRACTED;

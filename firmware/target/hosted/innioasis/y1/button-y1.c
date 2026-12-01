@@ -147,6 +147,11 @@ static void y1_trigger_mfb_action(int action_setting)
         button_queue_post(btn, 0);
         button_queue_post(btn | BUTTON_REL, 0);
     }
+    /* Release the temporary MFB wakelock if screen is suspended and audio stays paused */
+    extern bool y1_playback_active(void);
+    if (y1_display_is_early_suspended() && !y1_playback_active() &&
+        action_setting != MFB_ACTION_PLAYPAUSE)
+        y1_power_set_idle_sleep(true);
 }
 
 static void y1_mfb_tick(void)
@@ -182,7 +187,7 @@ static void y1_mfb_tick(void)
      * When locked, single-click is dropped so screen stays dark and quiet. */
     else if (!menu_is_down && menu_click_count == 1)
     {
-        int single_click_timeout = is_keys_locked() ? (HZ * 25 / 100) : (HZ * 10 / 100);
+        int single_click_timeout = is_keys_locked() ? (HZ * 45 / 100) : (HZ * 10 / 100);
         if (TIME_AFTER(now, menu_release_tick + single_click_timeout))
         {
             menu_click_count = 0;
@@ -290,12 +295,13 @@ bool button_handle_key_event(int keycode, int value, bool is_accdet)
                 menu_press_tick = now;
                 menu_long_press_fired = false;
 
-                int double_click_window = is_keys_locked() ? (HZ * 35 / 100) : (HZ * 22 / 100);
+                int double_click_window = is_keys_locked() ? (HZ * 45 / 100) : (HZ * 22 / 100);
                 if (menu_click_count == 1 && TIME_BEFORE(now, menu_release_tick + double_click_window))
                 {
                     /* Double click confirmed: toggle HOLD via main queue */
                     menu_click_count = 0;
                     menu_double_clicked = true;
+                    y1_power_set_idle_sleep(false);
                     y1_kmsg_log("[button-y1] MENU double-click -> toggle HOLD\n");
                     button_queue_post(BUTTON_MULTIMEDIA_KEYLOCK, 0);
                     button_queue_post(BUTTON_MULTIMEDIA_KEYLOCK | BUTTON_REL, 0);

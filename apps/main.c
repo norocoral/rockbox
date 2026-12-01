@@ -537,6 +537,8 @@ static void init(void)
 #endif
 
 #if defined(INNIOASIS_Y1)
+    y1_usb_set_ipod_mode(global_settings.y1_ipod_usb_mode);
+    y1_boot_boost_finish();
     extern bool y1_system_booted;
     y1_system_booted = true;
 #endif

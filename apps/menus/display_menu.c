@@ -348,9 +348,25 @@ MAKE_MENU(remote_scroll_sets, ID2P(LANG_REMOTE_SCROLL_SETS), 0, Icon_NOICON,
 
 /* list acceleration */
 #ifndef HAVE_WHEEL_ACCELERATION
+#if defined(INNIOASIS_Y1)
+extern bool y1_wheel_pads_is_enabled(void);
+static int y1_list_accel_hide_callback(int action,
+                                       const struct menu_item_ex *this_item,
+                                       struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && y1_wheel_pads_is_enabled())
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+#define Y1_LIST_ACCEL_CB y1_list_accel_hide_callback
+#else
+#define Y1_LIST_ACCEL_CB NULL
+#endif
 MENUITEM_SETTING(list_accel_start_delay,
-                 &global_settings.list_accel_start_delay, NULL);
-MENUITEM_SETTING(list_accel_wait, &global_settings.list_accel_wait, NULL);
+                 &global_settings.list_accel_start_delay, Y1_LIST_ACCEL_CB);
+MENUITEM_SETTING(list_accel_wait, &global_settings.list_accel_wait, Y1_LIST_ACCEL_CB);
 #endif /* HAVE_WHEEL_ACCELERATION */
 MENUITEM_SETTING(offset_out_of_view, &global_settings.offset_out_of_view, NULL);
 MENUITEM_SETTING(disable_mainmenu_scrolling, &global_settings.disable_mainmenu_scrolling, NULL);

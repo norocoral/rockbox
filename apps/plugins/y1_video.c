@@ -739,12 +739,12 @@ static int show_in_video_context_menu(struct y1_video_db_entry *db_entry,
                                       y1vid_ctx *ctx, int sw, int sh,
                                       bool *restart_requested)
 {
-    MENUITEM_STRINGLIST(menu, "Video Options", NULL,
-                        "Aspect Ratio",
-                        "Video Details",
-                        "Play from Beginning",
-                        "Video Settings",
-                        "Exit Video");
+    (void)db_entry;
+    MENUITEM_STRINGLIST(menu, ID2P(LANG_Y1_VIDEO_OPTIONS), NULL,
+                        ID2P(LANG_Y1_VIDEO_ASPECT),
+                        ID2P(LANG_Y1_VIDEO_RESTART),
+                        ID2P(LANG_SETTINGS),
+                        ID2P(LANG_MENU_QUIT));
 
     int selected = 0;
     int res = rb->do_menu(&menu, &selected, NULL, false);
@@ -756,13 +756,11 @@ static int show_in_video_context_menu(struct y1_video_db_entry *db_entry,
         }
         g_vid.set_output_format(ctx, sw, sh, rb->global_settings->y1_video_aspect);
     } else if (res == 1) {
-        if (db_entry) show_video_details_screen(db_entry);
-    } else if (res == 2) {
         if (restart_requested) *restart_requested = true;
-    } else if (res == 3) {
+    } else if (res == 2) {
         run_video_settings_menu();
         g_vid.set_output_format(ctx, sw, sh, rb->global_settings->y1_video_aspect);
-    } else if (res == 4) {
+    } else if (res == 3) {
         return 1; /* Exit video */
     }
     return 0;
@@ -1447,7 +1445,7 @@ static void browse_by_group(enum group_filter_type gtype, const char *menu_title
         rebuild_video_database(true);
     }
     if (g_db_count == 0) {
-        rb->splash(HZ, "No videos in database");
+        rb->splash(HZ, ID2P(LANG_Y1_NO_VIDEOS));
         return;
     }
 
@@ -1537,12 +1535,12 @@ struct folder_browser_state {
 static void populate_folder_state(struct folder_browser_state *st)
 {
     st->count = 0;
-    rb->strlcpy(st->names[st->count], "[Use This Directory]", sizeof(st->names[0]));
+    rb->strlcpy(st->names[st->count], rb->str(LANG_Y1_USE_THIS_DIR), sizeof(st->names[0]));
     st->is_dir[st->count] = true;
     st->count++;
 
     if (rb->strcmp(st->current_dir, "/") != 0 && st->count < MAX_FOLDER_ITEMS) {
-        rb->strlcpy(st->names[st->count], ".. (Parent Directory)", sizeof(st->names[0]));
+        rb->strlcpy(st->names[st->count], "..", sizeof(st->names[0]));
         st->is_dir[st->count] = true;
         st->count++;
     }
@@ -1596,7 +1594,7 @@ static void run_folder_browser(const char *initial_dir, bool select_dir_mode)
             struct browse_context browse = {
                 .dirfilter = SHOW_ALL,
                 .flags = BROWSE_SELECTONLY | BROWSE_NO_CONTEXT_MENU | BROWSE_DIRFILTER,
-                .title = "Browse Videos",
+                .title = rb->str(LANG_Y1_BROWSE_VIDEOS),
                 .icon = Icon_Folder,
                 .root = start_root,
                 .buf = selected_path,
@@ -1643,7 +1641,7 @@ static void run_folder_browser(const char *initial_dir, bool select_dir_mode)
             rb->strlcpy(rb->global_settings->y1_video_dir, st.current_dir,
                         sizeof(rb->global_settings->y1_video_dir));
             rb->settings_save();
-            rb->splashf(HZ, "Video Directory: %s", st.current_dir);
+            rb->splashf(HZ, "%s: %s", rb->str(LANG_Y1_VIDEO_DIR), st.current_dir);
             break;
         } else if (rb->strncmp(st.names[res], "..", 2) == 0) {
             char *slash = rb->strrchr(st.current_dir, '/');
@@ -1719,16 +1717,13 @@ static struct menu_item_ex vid_thumbs_item    = { MT_SETTING, { .variable = NULL
 MENUITEM_FUNCTION(vid_scan_db_item, 0, ID2P(LANG_Y1_VIDEO_SCAN_DB),
                   menu_act_scan_db, NULL, Icon_Menu_functioncall);
 
-MAKE_MENU(video_settings_menu, ID2P(LANG_Y1_VIDEOS),
+MAKE_MENU(video_settings_menu, ID2P(LANG_SETTINGS),
           video_settings_callback, Icon_Menu_setting,
           &vid_set_dir_item,
-          &vid_reset_dir_item,
           &vid_resume_item,
           &vid_aspect_item,
-          &vid_1080p_item,
           &vid_skip_step_item,
           &vid_autoplay_item,
-          &vid_thumbs_item,
           &vid_scan_db_item);
 
 static void run_video_settings_menu(void)
@@ -1746,10 +1741,10 @@ static char *root_all_videos_get_name(int selected_item, void *data,
     (void)selected_item;
     (void)data;
     if (g_db_loaded) {
-        rb->snprintf(buffer, buffer_len, "All Videos (%d)", g_db_count);
+        rb->snprintf(buffer, buffer_len, "%s (%d)", rb->str(LANG_Y1_ALL_VIDEOS), g_db_count);
         return buffer;
     }
-    return "All Videos";
+    return rb->str(LANG_Y1_ALL_VIDEOS);
 }
 
 static int root_act_all_videos(void)
@@ -1759,25 +1754,13 @@ static int root_act_all_videos(void)
     static struct filtered_video_list fl;
     fl.count = g_db_count;
     for (int i = 0; i < g_db_count; i++) fl.indices[i] = i;
-    browse_filtered_videos("All Videos", &fl);
+    browse_filtered_videos(rb->str(LANG_Y1_ALL_VIDEOS), &fl);
     return 0;
 }
 
 static int root_act_tv_shows(void)
 {
-    browse_by_group(GROUP_BY_TV_SHOW, "TV Shows");
-    return 0;
-}
-
-static int root_act_creators(void)
-{
-    browse_by_group(GROUP_BY_CREATOR, "Creators");
-    return 0;
-}
-
-static int root_act_years(void)
-{
-    browse_by_group(GROUP_BY_YEAR, "Years");
+    browse_by_group(GROUP_BY_TV_SHOW, rb->str(LANG_Y1_TV_SHOWS));
     return 0;
 }
 
@@ -1789,13 +1772,9 @@ static int root_act_browse_folder(void)
 
 MENUITEM_FUNCTION_DYNTEXT(root_all_videos_item, 0, root_act_all_videos,
                           root_all_videos_get_name, NULL, NULL, NULL, Icon_Submenu);
-MENUITEM_FUNCTION(root_tv_shows_item, 0, "TV Shows",
+MENUITEM_FUNCTION(root_tv_shows_item, 0, ID2P(LANG_Y1_TV_SHOWS),
                   root_act_tv_shows, NULL, Icon_Submenu);
-MENUITEM_FUNCTION(root_creators_item, 0, "Creators",
-                  root_act_creators, NULL, Icon_Submenu);
-MENUITEM_FUNCTION(root_years_item, 0, "Years",
-                  root_act_years, NULL, Icon_Submenu);
-MENUITEM_FUNCTION(root_browse_folder_item, 0, "Browse Videos",
+MENUITEM_FUNCTION(root_browse_folder_item, 0, ID2P(LANG_Y1_BROWSE_VIDEOS),
                   root_act_browse_folder, NULL, Icon_Folder);
 MENUITEM_FUNCTION(root_update_db_item, 0, ID2P(LANG_Y1_VIDEO_SCAN_DB),
                   menu_act_scan_db, NULL, Icon_Menu_functioncall);
@@ -1803,8 +1782,6 @@ MENUITEM_FUNCTION(root_update_db_item, 0, ID2P(LANG_Y1_VIDEO_SCAN_DB),
 MAKE_MENU(videos_root_menu, ID2P(LANG_Y1_VIDEOS), NULL, Icon_Submenu_Entered,
           &root_all_videos_item,
           &root_tv_shows_item,
-          &root_creators_item,
-          &root_years_item,
           &root_browse_folder_item,
           &root_update_db_item,
           &video_settings_menu);

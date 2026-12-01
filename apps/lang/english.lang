@@ -18493,6 +18493,244 @@
   </voice>
 </phrase>
 <phrase>
+  id: LANG_Y1_PHOTOS
+  desc: Photos menu entry in Main Menu and Settings
+  user: core
+  <source>
+    *: "Photos"
+  </source>
+  <dest>
+    *: "Photos"
+  </dest>
+  <voice>
+    *: "Photos"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_PHOTO_DIR
+  desc: Photo Directory setting
+  user: core
+  <source>
+    *: "Photo Directory"
+  </source>
+  <dest>
+    *: "Photo Directory"
+  </dest>
+  <voice>
+    *: "Photo directory"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_PHOTO_SCALE
+  desc: Photo scaling mode setting
+  user: core
+  <source>
+    *: "Scaling"
+  </source>
+  <dest>
+    *: "Scaling"
+  </dest>
+  <voice>
+    *: "Scaling"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_PHOTO_SLIDESHOW
+  desc: Photo slideshow interval setting
+  user: core
+  <source>
+    *: "Slideshow Interval"
+  </source>
+  <dest>
+    *: "Slideshow Interval"
+  </dest>
+  <voice>
+    *: "Slideshow interval"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_PHOTO_STATUSBAR
+  desc: Show status bar while viewing photos
+  user: core
+  <source>
+    *: "Show Status Bar"
+  </source>
+  <dest>
+    *: "Show Status Bar"
+  </dest>
+  <voice>
+    *: "Show status bar"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_ALL_PHOTOS
+  desc: All Photos menu item
+  user: core
+  <source>
+    *: "All Photos"
+  </source>
+  <dest>
+    *: "All Photos"
+  </dest>
+  <voice>
+    *: "All photos"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_ITUNES_PHOTOS
+  desc: iTunes Photos menu item
+  user: core
+  <source>
+    *: "iTunes Photos"
+  </source>
+  <dest>
+    *: "iTunes Photos"
+  </dest>
+  <voice>
+    *: "iTunes photos"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_BROWSE_PHOTOS
+  desc: Browse Photos folder menu item
+  user: core
+  <source>
+    *: "Browse Folder"
+  </source>
+  <dest>
+    *: "Browse Folder"
+  </dest>
+  <voice>
+    *: "Browse folder"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_PHOTOS_EMPTY
+  desc: Message when no photos are found
+  user: core
+  <source>
+    *: "No photos found"
+  </source>
+  <dest>
+    *: "No photos found"
+  </dest>
+  <voice>
+    *: "No photos found"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_PHOTOS_LOAD_ERR
+  desc: Error message when photo fails to load
+  user: core
+  <source>
+    *: "Cannot load photo"
+  </source>
+  <dest>
+    *: "Cannot load photo"
+  </dest>
+  <voice>
+    *: "Cannot load photo"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_USE_THIS_DIR
+  desc: Confirm current directory in folder selector
+  user: core
+  <source>
+    *: "[Use This Directory]"
+  </source>
+  <dest>
+    *: "[Use This Directory]"
+  </dest>
+  <voice>
+    *: "Use this directory"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_ALL_VIDEOS
+  desc: All Videos menu item
+  user: core
+  <source>
+    *: "All Videos"
+  </source>
+  <dest>
+    *: "All Videos"
+  </dest>
+  <voice>
+    *: "All videos"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_TV_SHOWS
+  desc: TV Shows menu item
+  user: core
+  <source>
+    *: "TV Shows"
+  </source>
+  <dest>
+    *: "TV Shows"
+  </dest>
+  <voice>
+    *: "TV shows"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_BROWSE_VIDEOS
+  desc: Browse Videos folder menu item
+  user: core
+  <source>
+    *: "Browse Videos"
+  </source>
+  <dest>
+    *: "Browse Videos"
+  </dest>
+  <voice>
+    *: "Browse videos"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_VIDEO_OPTIONS
+  desc: In-video options menu title
+  user: core
+  <source>
+    *: "Video Options"
+  </source>
+  <dest>
+    *: "Video Options"
+  </dest>
+  <voice>
+    *: "Video options"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_VIDEO_RESTART
+  desc: Restart video from beginning option
+  user: core
+  <source>
+    *: "Restart from Beginning"
+  </source>
+  <dest>
+    *: "Restart from Beginning"
+  </dest>
+  <voice>
+    *: "Restart from beginning"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_NO_VIDEOS
+  desc: Message when no videos are in database
+  user: core
+  <source>
+    *: "No videos found"
+  </source>
+  <dest>
+    *: "No videos found"
+  </dest>
+  <voice>
+    *: "No videos found"
+  </voice>
+</phrase>
+<phrase>
   id: LANG_Y1_VIDEO_DIR
   desc: Video Directory setting
   user: core

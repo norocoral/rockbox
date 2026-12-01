@@ -951,15 +951,6 @@ static int y1_video_select_dir_func(void)
     return 0;
 }
 
-static int y1_video_reset_dir_func(void)
-{
-    strmemccpy(global_settings.y1_video_dir, "/Videos",
-               sizeof(global_settings.y1_video_dir));
-    settings_save();
-    splash(HZ, ID2P(LANG_RESET_DONE_CLEAR));
-    return 0;
-}
-
 static char *y1_video_dir_get_name(int selected_item, void *data,
                                    char *buffer, size_t buffer_len)
 {
@@ -979,27 +970,49 @@ static int y1_video_scan_db_func(void)
 
 MENUITEM_FUNCTION_DYNTEXT(y1_video_dir_item, 0, y1_video_select_dir_func,
                           y1_video_dir_get_name, NULL, NULL, NULL, Icon_Folder);
-MENUITEM_FUNCTION(y1_video_reset_dir_item, 0, ID2P(LANG_RESET),
-                  y1_video_reset_dir_func, NULL, Icon_Menu_functioncall);
 MENUITEM_SETTING(y1_video_resume_item, &global_settings.y1_video_resume, NULL);
 MENUITEM_SETTING(y1_video_aspect_item, &global_settings.y1_video_aspect, NULL);
-MENUITEM_SETTING(y1_video_1080p_item, &global_settings.y1_video_1080p_mode, NULL);
 MENUITEM_SETTING(y1_video_skip_step_item, &global_settings.y1_video_skip_step, NULL);
 MENUITEM_SETTING(y1_video_autoplay_item, &global_settings.y1_video_autoplay_next, NULL);
-MENUITEM_SETTING(y1_video_thumbs_item, &global_settings.y1_video_show_thumbs, NULL);
 MENUITEM_FUNCTION(y1_video_scan_db_item, 0, ID2P(LANG_Y1_VIDEO_SCAN_DB),
                   y1_video_scan_db_func, NULL, Icon_Menu_functioncall);
 
 MAKE_MENU(y1_video_settings_menu, ID2P(LANG_Y1_VIDEOS), 0, Icon_Menu_setting,
           &y1_video_dir_item,
-          &y1_video_reset_dir_item,
           &y1_video_resume_item,
           &y1_video_aspect_item,
-          &y1_video_1080p_item,
           &y1_video_skip_step_item,
           &y1_video_autoplay_item,
-          &y1_video_thumbs_item,
           &y1_video_scan_db_item);
+
+static int y1_photo_select_dir_func(void)
+{
+    plugin_load(VIEWERS_DIR "/y1_photos.rock", "--select-dir");
+    return 0;
+}
+
+static char *y1_photo_dir_get_name(int selected_item, void *data,
+                                   char *buffer, size_t buffer_len)
+{
+    (void)selected_item;
+    (void)data;
+    const char *pdir = global_settings.y1_photo_dir[0] ?
+                       global_settings.y1_photo_dir : "/Photos";
+    snprintf(buffer, buffer_len, "%s: %s", str(LANG_Y1_PHOTO_DIR), pdir);
+    return buffer;
+}
+
+MENUITEM_FUNCTION_DYNTEXT(y1_photo_dir_item, 0, y1_photo_select_dir_func,
+                          y1_photo_dir_get_name, NULL, NULL, NULL, Icon_Folder);
+MENUITEM_SETTING(y1_photo_scale_item, &global_settings.y1_photo_scale, NULL);
+MENUITEM_SETTING(y1_photo_slideshow_item, &global_settings.y1_photo_slideshow, NULL);
+MENUITEM_SETTING(y1_photo_statusbar_item, &global_settings.y1_photo_show_statusbar, NULL);
+
+MAKE_MENU(y1_photos_settings_menu, ID2P(LANG_Y1_PHOTOS), 0, Icon_Menu_setting,
+          &y1_photo_dir_item,
+          &y1_photo_scale_item,
+          &y1_photo_slideshow_item,
+          &y1_photo_statusbar_item);
 
 #ifdef HAVE_SW_POWEROFF
 static int menu_power_off_settings(void)

@@ -18437,6 +18437,244 @@
   </voice>
 </phrase>
 <phrase>
+  id: LANG_Y1_PHOTOS
+  desc: Photos menu entry in Main Menu and Settings
+  user: core
+  <source>
+    *: "Photos"
+  </source>
+  <dest>
+    *: "사진"
+  </dest>
+  <voice>
+    *: "사진"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_PHOTO_DIR
+  desc: Photo Directory setting
+  user: core
+  <source>
+    *: "Photo Directory"
+  </source>
+  <dest>
+    *: "사진 디렉터리"
+  </dest>
+  <voice>
+    *: "사진 디렉터리"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_PHOTO_SCALE
+  desc: Photo scaling mode setting
+  user: core
+  <source>
+    *: "Scaling"
+  </source>
+  <dest>
+    *: "화면 맞춤"
+  </dest>
+  <voice>
+    *: "화면 맞춤"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_PHOTO_SLIDESHOW
+  desc: Photo slideshow interval setting
+  user: core
+  <source>
+    *: "Slideshow Interval"
+  </source>
+  <dest>
+    *: "슬라이드쇼 간격"
+  </dest>
+  <voice>
+    *: "슬라이드쇼 간격"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_PHOTO_STATUSBAR
+  desc: Show status bar while viewing photos
+  user: core
+  <source>
+    *: "Show Status Bar"
+  </source>
+  <dest>
+    *: "상태 표시줄 보기"
+  </dest>
+  <voice>
+    *: "상태 표시줄 보기"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_ALL_PHOTOS
+  desc: All Photos menu item
+  user: core
+  <source>
+    *: "All Photos"
+  </source>
+  <dest>
+    *: "모든 사진"
+  </dest>
+  <voice>
+    *: "모든 사진"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_ITUNES_PHOTOS
+  desc: iTunes Photos menu item
+  user: core
+  <source>
+    *: "iTunes Photos"
+  </source>
+  <dest>
+    *: "iTunes 사진"
+  </dest>
+  <voice>
+    *: "iTunes 사진"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_BROWSE_PHOTOS
+  desc: Browse Photos folder menu item
+  user: core
+  <source>
+    *: "Browse Folder"
+  </source>
+  <dest>
+    *: "폴더 탐색"
+  </dest>
+  <voice>
+    *: "폴더 탐색"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_PHOTOS_EMPTY
+  desc: Message when no photos are found
+  user: core
+  <source>
+    *: "No photos found"
+  </source>
+  <dest>
+    *: "사진이 없습니다"
+  </dest>
+  <voice>
+    *: "사진이 없습니다"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_PHOTOS_LOAD_ERR
+  desc: Error message when photo fails to load
+  user: core
+  <source>
+    *: "Cannot load photo"
+  </source>
+  <dest>
+    *: "사진을 불러올 수 없습니다"
+  </dest>
+  <voice>
+    *: "사진을 불러올 수 없습니다"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_USE_THIS_DIR
+  desc: Confirm current directory in folder selector
+  user: core
+  <source>
+    *: "[Use This Directory]"
+  </source>
+  <dest>
+    *: "[이 폴더 선택]"
+  </dest>
+  <voice>
+    *: "이 폴더 선택"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_ALL_VIDEOS
+  desc: All Videos menu item
+  user: core
+  <source>
+    *: "All Videos"
+  </source>
+  <dest>
+    *: "모든 비디오"
+  </dest>
+  <voice>
+    *: "모든 비디오"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_TV_SHOWS
+  desc: TV Shows menu item
+  user: core
+  <source>
+    *: "TV Shows"
+  </source>
+  <dest>
+    *: "TV 프로그램"
+  </dest>
+  <voice>
+    *: "TV 프로그램"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_BROWSE_VIDEOS
+  desc: Browse Videos folder menu item
+  user: core
+  <source>
+    *: "Browse Videos"
+  </source>
+  <dest>
+    *: "폴더 탐색"
+  </dest>
+  <voice>
+    *: "폴더 탐색"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_VIDEO_OPTIONS
+  desc: In-video options menu title
+  user: core
+  <source>
+    *: "Video Options"
+  </source>
+  <dest>
+    *: "비디오 옵션"
+  </dest>
+  <voice>
+    *: "비디오 옵션"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_VIDEO_RESTART
+  desc: Restart video from beginning option
+  user: core
+  <source>
+    *: "Restart from Beginning"
+  </source>
+  <dest>
+    *: "처음부터 다시 재생"
+  </dest>
+  <voice>
+    *: "처음부터 다시 재생"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_NO_VIDEOS
+  desc: Message when no videos are in database
+  user: core
+  <source>
+    *: "No videos found"
+  </source>
+  <dest>
+    *: "비디오가 없습니다"
+  </dest>
+  <voice>
+    *: "비디오가 없습니다"
+  </voice>
+</phrase>
+<phrase>
   id: LANG_Y1_VIDEO_DIR
   desc: Video Directory setting
   user: core

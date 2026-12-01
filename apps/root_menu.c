@@ -522,6 +522,16 @@ static int y1_videos_screen(void *param)
         return GO_TO_WPS;
     return GO_TO_ROOT;
 }
+static int y1_photos_screen(void *param)
+{
+    (void)param;
+    int ret = plugin_load(VIEWERS_DIR "/y1_photos.rock", "--library");
+    if (ret == PLUGIN_USB_CONNECTED || ret == PLUGIN_ERROR)
+        return GO_TO_ROOT;
+    if (ret == PLUGIN_GOTO_WPS)
+        return GO_TO_WPS;
+    return GO_TO_ROOT;
+}
 static int shuffle_database_screen(void *param)
 {
     (void)param;
@@ -574,6 +584,7 @@ static const struct root_items items[] = {
 #if defined(INNIOASIS_Y1)
     [GO_TO_BT_RECEIVER] = { bt_receiver_screen, NULL, NULL },
     [GO_TO_VIDEOS] =      { y1_videos_screen, NULL, &y1_video_settings_menu },
+    [GO_TO_PHOTOS] =      { y1_photos_screen, NULL, &y1_photos_settings_menu },
     [GO_TO_SHUFFLE_DATABASE] = { shuffle_database_screen, NULL, NULL },
 #endif
 
@@ -701,6 +712,8 @@ MENUITEM_RETURNVALUE(bt_receiver_menu_item, ID2P(LANG_BLUETOOTH_RECEIVER),
                      GO_TO_BT_RECEIVER, NULL, Icon_Radio_screen);
 MENUITEM_RETURNVALUE(videos_menu_item, ID2P(LANG_Y1_VIDEOS),
                      GO_TO_VIDEOS, NULL, Icon_Plugin);
+MENUITEM_RETURNVALUE(photos_menu_item, ID2P(LANG_Y1_PHOTOS),
+                     GO_TO_PHOTOS, NULL, Icon_Folder);
 MENUITEM_RETURNVALUE(shuffle_database_menu_item, ID2P(LANG_SHUFFLE),
                      GO_TO_SHUFFLE_DATABASE, NULL, Icon_Audio);
 #endif
@@ -718,6 +731,7 @@ static struct menu_table menu_table[] = {
     { "playlists", &playlists },
 #if defined(INNIOASIS_Y1)
     { "videos", &videos_menu_item },
+    { "photos", &photos_menu_item },
     { "shuffle_database", &shuffle_database_menu_item },
 #endif
     { "shortcuts", &shortcut_menu },

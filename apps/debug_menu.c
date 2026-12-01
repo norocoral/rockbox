@@ -2981,6 +2981,42 @@ static bool dbg_nand_sys_usb(void)
 }
 #endif
 
+#if defined(INNIOASIS_Y1) && !defined(SIMULATOR)
+extern bool y1_wheel_pads_available(void);
+extern bool y1_wheel_pads_is_enabled(void);
+extern int  y1_wheel_pads_read_mask(void);
+
+static bool dbg_y1_wheel(void)
+{
+    int btn;
+    lcd_setfont(FONT_SYSFIXED);
+    while (1)
+    {
+        bool avail = y1_wheel_pads_available();
+        bool active = y1_wheel_pads_is_enabled();
+        int mask = active ? y1_wheel_pads_read_mask() : -1;
+
+        lcd_clear_display();
+        lcd_puts(0, 0, "Y1 Clickwheel Diagnostics");
+        lcd_putsf(0, 2, "Mode: %s", active ? "Smooth 8-Pad (Active)" : "Stock (EV_KEY)");
+        lcd_putsf(0, 3, "/proc/y1_wheel_pads: %s", avail ? "Present" : "Not found");
+        if (mask >= 0)
+            lcd_putsf(0, 4, "Live Pad Mask: 0x%02X", (unsigned)mask);
+        else
+            lcd_puts(0, 4, "Live Pad Mask: --");
+        lcd_puts(0, 6, "Touch wheel to test pads");
+        lcd_puts(0, 8, "Press MENU/SELECT to exit");
+        lcd_update();
+
+        btn = button_get_w_tmo(HZ / 20);
+        if (btn == BUTTON_MENU || btn == BUTTON_SELECT || btn == BUTTON_LEFT)
+            break;
+    }
+    lcd_setfont(FONT_UI);
+    return false;
+}
+#endif
+
 /****** The menu *********/
 static const struct {
     unsigned char *desc; /* string or ID */
@@ -3019,6 +3055,9 @@ static const struct {
         { "View OS stacks", dbg_os },
 #ifdef __linux__
         { "View CPU stats", dbg_cpuinfo },
+#endif
+#if defined(INNIOASIS_Y1) && !defined(SIMULATOR)
+        { "View Y1 Wheel", dbg_y1_wheel },
 #endif
 #if defined(HIBY_LINUX) && !defined(SIMULATOR)
         { "View RAM info", view_ram_info },

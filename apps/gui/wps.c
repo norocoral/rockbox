@@ -89,30 +89,52 @@ static char bt_receiver_album[128];
 
 static bool update_receiver_track(void)
 {
+    static uint32_t last_dur_ms = 0;
+    static uint32_t last_pos_sec = 0;
     char title[sizeof(bt_receiver_title)];
     char artist[sizeof(bt_receiver_artist)];
     char album[sizeof(bt_receiver_album)];
+    uint8_t play_status = 0;
+    uint32_t pos_ms = 0;
+    uint32_t dur_ms = 0;
+
     y1_bt_get_receiver_metadata(title, sizeof(title),
                                 artist, sizeof(artist),
                                 album, sizeof(album));
-    if (title[0] == '\0')
-        strcpy(title, "Bluetooth Audio");
+    y1_bt_get_receiver_play_info(&play_status, &pos_ms, &dur_ms);
+    (void)play_status;
 
-    bool changed = strcmp(title, bt_receiver_title) != 0 ||
-                   strcmp(artist, bt_receiver_artist) != 0 ||
-                   strcmp(album, bt_receiver_album) != 0;
-    if (changed) {
+    if (title[0] == '\0') {
+        const char *dev = y1_bt_get_connected_name();
+        if (dev && dev[0] != '\0')
+            snprintf(title, sizeof(title), "%s", dev);
+        else
+            strcpy(title, "Bluetooth Audio");
+    }
+    if (dur_ms > 0 && pos_ms > dur_ms)
+        pos_ms = dur_ms;
+
+    uint32_t pos_sec = pos_ms / 1000;
+    bool meta_changed = strcmp(title, bt_receiver_title) != 0 ||
+                        strcmp(artist, bt_receiver_artist) != 0 ||
+                        strcmp(album, bt_receiver_album) != 0;
+    bool time_changed = (dur_ms != last_dur_ms) || (pos_sec != last_pos_sec);
+
+    if (meta_changed) {
         strcpy(bt_receiver_title, title);
         strcpy(bt_receiver_artist, artist);
         strcpy(bt_receiver_album, album);
     }
+    last_dur_ms = dur_ms;
+    last_pos_sec = pos_sec;
 
+    memset(&bt_receiver_track, 0, sizeof(bt_receiver_track));
     bt_receiver_track.title = bt_receiver_title;
-    bt_receiver_track.artist = bt_receiver_artist;
-    bt_receiver_track.album = bt_receiver_album;
-    bt_receiver_track.length = 0;
-    bt_receiver_track.elapsed = 0;
-    return changed;
+    bt_receiver_track.artist = bt_receiver_artist[0] ? bt_receiver_artist : NULL;
+    bt_receiver_track.album = bt_receiver_album[0] ? bt_receiver_album : NULL;
+    bt_receiver_track.length = dur_ms;
+    bt_receiver_track.elapsed = pos_ms;
+    return meta_changed || time_changed;
 }
 
 static void update_bluetooth_player_info(void)
@@ -810,6 +832,7 @@ long gui_wps_show(void)
 #if defined(INNIOASIS_Y1)
         if (y1_bt_is_receiver_mode() && update_receiver_track()) {
             state->id3 = &bt_receiver_track;
+            state->nid3 = NULL;
             update = true;
         }
         uint32_t receiver_art_generation =
@@ -824,6 +847,8 @@ long gui_wps_show(void)
             receiver_play_status != last_receiver_play_status) {
             last_y1_audio_status = y1_audio_status;
             last_receiver_play_status = receiver_play_status;
+            if (y1_bt_is_receiver_mode())
+                update = true;
         }
 #endif
         bool hotkey = false;
@@ -901,7 +926,12 @@ long gui_wps_show(void)
         if (button && !IS_SYSEVENT(button) )
             storage_spin();
 
+#ifdef HAVE_LCD_ENABLE
+        button = skin_wait_for_action(WPS, CONTEXT_WPS|ALLOW_SOFTLOCK,
+                                      lcd_active() ? (HZ/5) : HZ);
+#else
         button = skin_wait_for_action(WPS, CONTEXT_WPS|ALLOW_SOFTLOCK, HZ/5);
+#endif
 
         /* Exit if audio has stopped playing. This happens e.g. at end of
            playlist or if using the sleep timer. */
