@@ -2676,6 +2676,12 @@ static void handle_hci_event(const uint8_t *pkt, size_t len)
                     avdtp_initiator = initiated;
                     acl_handle = handle & 0x0FFF;
                     acl_connect_ms = bt_monotonic_ms();
+                    if (!bt_receiver_mode) {
+                        /* Disable Page/Inquiry Scan while connected to headphones to stop
+                         * periodic 1.28s MT6627 2.4GHz RX listen windows during playback. */
+                        uint8_t scan_off = 0x00;
+                        hci_send_cmd(0x0C1A, &scan_off, 1);
+                    }
                     sbc_is_xq = false;
                     memcpy(active_bdaddr, bd, 6);
 
@@ -2751,6 +2757,11 @@ static void handle_hci_event(const uint8_t *pkt, size_t len)
             }
             reset_bt_session();
             sbc_is_xq = false;
+            {
+                /* Re-enable Page Scan (or Inquiry+Page in receiver mode) when disconnected */
+                uint8_t scan_en = bt_receiver_mode ? 0x03 : 0x02;
+                hci_send_cmd(0x0C1A, &scan_en, 1);
+            }
             pthread_mutex_lock(&bt_mtx);
             for (int i = 0; i < bt_num_devices; i++)
                 bt_devices[i].connected = false;
