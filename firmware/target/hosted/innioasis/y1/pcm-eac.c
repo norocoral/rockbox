@@ -515,7 +515,7 @@ static void *pcm_worker(void *arg)
                     while (now_us < bt_pace_us && dma_stopped == 0 && dma_locked == 0 &&
                            !pcm_thread_exit && y1_bt_a2dp_is_streaming()) {
                         uint64_t rem = bt_pace_us - now_us;
-                        if (rem > 10000ULL) rem = 10000ULL;
+                        if (rem > 25000ULL) rem = 25000ULL;
                         usleep((useconds_t)rem);
                         clock_gettime(CLOCK_MONOTONIC, &ts);
                         now_us = (uint64_t)ts.tv_sec * 1000000ULL +
@@ -524,7 +524,7 @@ static void *pcm_worker(void *arg)
                     while (y1_bt_a2dp_get_ring_free() < frames &&
                            dma_stopped == 0 && dma_locked == 0 &&
                            !pcm_thread_exit && y1_bt_a2dp_is_streaming()) {
-                        usleep(4000);
+                        usleep(16000);
                     }
                     if (dma_stopped == 0 && dma_locked == 0 && !pcm_thread_exit &&
                         y1_bt_a2dp_is_streaming()) {

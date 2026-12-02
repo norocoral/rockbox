@@ -3663,11 +3663,14 @@ static void *bt_worker_thread(void *arg)
             uint64_t now_us = bt_monotonic_us();
             if (next_a2dp_tx_us > now_us) {
                 uint64_t rem_ms = (next_a2dp_tx_us - now_us + 999ULL) / 1000ULL;
-                timeout_ms = (rem_ms > 20ULL) ? 20 : (rem_ms < 1ULL ? 1 : (int)rem_ms);
+                timeout_ms = (rem_ms > 30ULL) ? 30 : (rem_ms < 1ULL ? 1 : (int)rem_ms);
+            } else if (acl_inflight >= acl_max_pkts) {
+                /* Controller credit window full: wake immediately on Number_Of_Completed_Packets POLLIN */
+                timeout_ms = 25;
             } else if (pcm_ring_r == pcm_ring_w) {
-                timeout_ms = 15;
+                timeout_ms = 20;
             } else {
-                timeout_ms = 2;
+                timeout_ms = 4;
             }
         }
         else if (in_sniff_mode || acl_handle == 0xFFFF)

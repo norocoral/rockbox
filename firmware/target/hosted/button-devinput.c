@@ -406,13 +406,27 @@ int button_read_device(BDATA)
                             y1_display_is_early_suspended())
                             raw_wake_key = true;
                         {
-                            extern bool is_keys_locked(void);
-                            if (!is_accdet_dev[i] && event.value &&
-                                !is_keys_locked() &&
-                                !y1_display_is_early_suspended() &&
-                                y1_wheel_pads_is_enabled() &&
-                                !y1_wheel_button_allowed(y1_input_map_keycode(event.code)))
-                                break;
+                            static uint32_t y1_suppressed_btns = 0;
+                            if (!is_accdet_dev[i]) {
+                                uint32_t y1_btn = y1_input_map_keycode(event.code);
+                                if (event.value == 0) {
+                                    if (y1_btn && (y1_suppressed_btns & y1_btn)) {
+                                        y1_suppressed_btns &= ~y1_btn;
+                                        break;
+                                    }
+                                } else if (!y1_display_is_early_suspended() &&
+                                           y1_wheel_pads_is_enabled()) {
+                                    if (event.value == 1) {
+                                        if (y1_btn && !y1_wheel_button_allowed(y1_btn)) {
+                                            y1_suppressed_btns |= y1_btn;
+                                            break;
+                                        }
+                                        y1_suppressed_btns &= ~y1_btn;
+                                    } else if (y1_btn && (y1_suppressed_btns & y1_btn)) {
+                                        break;
+                                    }
+                                }
+                            }
                         }
 #endif
 #if defined(HAVE_CUSTOM_KEY_HANDLER)
@@ -539,21 +553,36 @@ int button_read_device(BDATA)
             pending_release_ticks = 0;
 
         /* On MT6572, PMIC/RTC/battery gauge IRQs periodically wake the kernel
-         * from mem suspend without any user button press. If no input event
-         * arrived yet, wait up to 20ms for an in-flight wake-key EV_KEY; if
-         * still silent, treat this as a non-input kernel IRQ and return
-         * straight to mem suspend without waking the screen! */
+         * from mem suspend without any user button press. Meanwhile, the hardware
+         * matrix keypad (center button KEY_OK=232) has a 32-64ms debounce timer
+         * before emitting EV_KEY after GPIO wake. Wait up to 100ms for an
+         * in-flight wake-key EV_KEY and read it into newly_pressed so center
+         * button wake never gets dropped or re-suspended. */
         if (!raw_wake_key && newly_pressed == 0
 #ifdef HAVE_SCROLLWHEEL
             && wheel_ticks == 0
 #endif
            ) {
-            if (poll(poll_fds, num_devices, 20) > 0) {
+            if (poll(poll_fds, num_devices, 100) > 0) {
                 for (int i = 0; i < num_devices; i++) {
                     if (poll_fds[i].fd >= 0 && (poll_fds[i].revents & POLLIN) &&
                         !is_accdet_dev[i]) {
-                        raw_wake_key = true;
-                        break;
+                        struct input_event wev;
+                        while (read(poll_fds[i].fd, &wev, sizeof(wev)) == (int)sizeof(wev)) {
+                            if (wev.type == EV_KEY && wev.value) {
+                                raw_wake_key = true;
+                                int wb = button_map(wev.code);
+#ifdef HAVE_SCROLLWHEEL
+                                wb &= ~(BUTTON_SCROLL_BACK | BUTTON_SCROLL_FWD);
+#endif
+                                if (wb) {
+                                    button_bitmap |= wb;
+                                    newly_pressed |= wb;
+                                }
+                            }
+                        }
+                        if (!raw_wake_key)
+                            raw_wake_key = true;
                     }
                 }
             }
@@ -576,10 +605,13 @@ int button_read_device(BDATA)
         ) && y1_display_is_early_suspended()) {
         extern bool is_keys_locked(void);
         extern bool y1_playback_active(void);
+        extern void lcd_awake(void);
         if (!is_keys_locked() || (backlight_get_current_timeout() >= 0)) {
             if (!global_settings.bl_selective_actions || is_keys_locked() ||
-                (newly_pressed & BUTTON_SELECT)) {
+                (newly_pressed & BUTTON_SELECT) ||
+                (raw_wake_key && newly_pressed == 0)) {
                 y1_power_set_idle_sleep(false);
+                lcd_awake();
                 backlight_on();
                 buttonlight_on();
                 if (!is_keys_locked() && global_settings.bl_filter_first_keypress) {
