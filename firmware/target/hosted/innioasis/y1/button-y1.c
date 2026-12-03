@@ -149,8 +149,9 @@ static void y1_trigger_mfb_action(int action_setting)
     }
     /* Release the temporary MFB wakelock if screen is suspended and audio stays paused */
     extern bool y1_playback_active(void);
+    extern bool y1_audio_suspend_if_idle(void);
     if (y1_display_is_early_suspended() && !y1_playback_active() &&
-        action_setting != MFB_ACTION_PLAYPAUSE)
+        action_setting != MFB_ACTION_PLAYPAUSE && y1_audio_suspend_if_idle())
         y1_power_set_idle_sleep(true);
 }
 

@@ -588,7 +588,8 @@ int button_read_device(BDATA)
             }
             if (!raw_wake_key) {
                 extern bool y1_playback_active(void);
-                if (!y1_playback_active())
+                extern bool y1_audio_suspend_if_idle(void);
+                if (!y1_playback_active() && y1_audio_suspend_if_idle())
                     y1_power_set_idle_sleep(true);
                 mem_resumed = false;
             }
@@ -605,6 +606,7 @@ int button_read_device(BDATA)
         ) && y1_display_is_early_suspended()) {
         extern bool is_keys_locked(void);
         extern bool y1_playback_active(void);
+        extern bool y1_audio_suspend_if_idle(void);
         extern void lcd_awake(void);
         if (!is_keys_locked() || (backlight_get_current_timeout() >= 0)) {
             if (!global_settings.bl_selective_actions || is_keys_locked() ||
@@ -626,11 +628,11 @@ int button_read_device(BDATA)
                     }
                 }
                 reset_poweroff_timer();
-            } else if (mem_resumed && !y1_playback_active()) {
+            } else if (mem_resumed && !y1_playback_active() && y1_audio_suspend_if_idle()) {
                 /* Selective backlight ignored this key: return to sleep without leaking rockbox_active */
                 y1_power_set_idle_sleep(true);
             }
-        } else if (mem_resumed && !y1_playback_active()) {
+        } else if (mem_resumed && !y1_playback_active() && y1_audio_suspend_if_idle()) {
             /* Locked in HOLD with backlight-on-hold=off: go right back to sleep
              * without grabbing rockbox_active wakelock. */
             y1_power_set_idle_sleep(true);

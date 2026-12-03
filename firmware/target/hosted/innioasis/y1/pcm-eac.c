@@ -307,10 +307,19 @@ static volatile bool pcm_thread_exit = false;
 static const void *pcm_data = NULL;
 static size_t pcm_size = 0;
 
-void y1_audio_suspend_if_idle(void)
+static volatile bool idle_sleep_pending = false;
+
+bool y1_audio_suspend_if_idle(void)
 {
     pthread_mutex_lock(&pcm_mtx);
     bool idle = (dma_stopped == 1) && !y1_audio_receiver_is_active();
+    if (!idle) {
+        /* Rockbox pcm_mixer drains up to 3s of silence after pause before
+         * calling sink_dma_stop(); defer mem suspend until pcm_worker closes
+         * /dev/eac cleanly so AudDrv_Suspend never runs with active DL1 DMA. */
+        idle_sleep_pending = true;
+        pthread_cond_signal(&pcm_cond);
+    }
     pthread_mutex_unlock(&pcm_mtx);
     if (idle) {
         y1_audio_set_output_enabled(false);
@@ -319,9 +328,8 @@ void y1_audio_suspend_if_idle(void)
         pthread_cond_signal(&pcm_cond);
         pthread_mutex_unlock(&pcm_mtx);
     }
+    return idle;
 }
-
-static volatile bool idle_sleep_pending = false;
 
 static void *pcm_worker(void *arg)
 {

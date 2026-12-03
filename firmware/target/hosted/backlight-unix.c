@@ -107,11 +107,11 @@ static int last_bl = -1;
 
 static void y1_enter_kernel_early_suspend(void)
 {
-    extern void y1_audio_suspend_if_idle(void);
+    extern bool y1_audio_suspend_if_idle(void);
     if (!y1_playback_active())
         y1_audio_suspend_if_idle();
     y1_display_enter_early_suspend();
-    if (!y1_playback_active())
+    if (!y1_playback_active() && y1_audio_suspend_if_idle())
         y1_power_set_idle_sleep(true);
 }
 
@@ -315,8 +315,11 @@ void lcd_sleep(void)
 
     if (!y1_display_is_early_suspended())
         y1_enter_kernel_early_suspend();
-    else if (!y1_playback_active())
-        y1_power_set_idle_sleep(true);
+    else {
+        extern bool y1_audio_suspend_if_idle(void);
+        if (!y1_playback_active() && y1_audio_suspend_if_idle())
+            y1_power_set_idle_sleep(true);
+    }
 }
 #else
 void lcd_awake(void)

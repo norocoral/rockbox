@@ -16,6 +16,7 @@ enum y1_mic_sources {
 void y1_audio_receiver_set_active(bool active, unsigned long sample_rate);
 void y1_audio_receiver_mode_set(bool enabled);
 size_t y1_audio_receiver_write(const int16_t *samples, size_t frames);
+bool y1_audio_suspend_if_idle(void);
 
 #ifdef HAVE_RECORDING
 void y1_mic_source_changed(int source);
