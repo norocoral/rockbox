@@ -133,7 +133,7 @@ int usb_detect(void)
     extern void reset_poweroff_timer(void);
 
     long now = current_tick;
-    long interval = HZ / 4; /* 250ms: fast wake & mount even from sleep */
+    long interval = y1_display_is_early_suspended() ? HZ : (HZ / 4); /* 1s screen-off, 250ms screen-on */
 
     if (last_usb_check_tick == 0 || !TIME_BEFORE(now, last_usb_check_tick + interval))
     {
