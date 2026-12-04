@@ -1482,17 +1482,154 @@ static const char* ipod_pl_catalog_get_name(int selected_item, void *data,
 
 bool playlist_viewer_ipod_catalog(void)
 {
+    static bool reopen_last_ipod_pl = false;
+    static bool reopen_file_pl = false;
+    static int last_ipod_pl_idx = 0;
+    static int last_ipod_viewer_sel = 0;
+
     struct ipod_pl_catalog_ctx ctx;
+    int total_items;
+    int cur_sel = last_ipod_pl_idx;
+
+    if (reopen_file_pl)
+    {
+        if (catalog_view_playlists())
+            return true;
+        reopen_file_pl = false;
+    }
+
+    if (reopen_last_ipod_pl)
+    {
+        int ipod_n = y1_ipod_native_playlist_count();
+        if (last_ipod_pl_idx >= 0 && last_ipod_pl_idx < ipod_n)
+        {
+            char ipod_ref[32];
+            snprintf(ipod_ref, sizeof(ipod_ref), "ipod_pl:%d", last_ipod_pl_idx);
+            switch (playlist_viewer_ex(ipod_ref, &last_ipod_viewer_sel))
+            {
+                case PLAYLIST_VIEWER_OK:
+                    return true;
+                case PLAYLIST_VIEWER_CANCEL:
+                    reopen_last_ipod_pl = false;
+                    break;
+                case PLAYLIST_VIEWER_USB:
+                case PLAYLIST_VIEWER_MAINMENU:
+                default:
+                    reopen_last_ipod_pl = false;
+                    return false;
+            }
+        }
+        else
+        {
+            reopen_last_ipod_pl = false;
+        }
+    }
+
+restart:
     ctx.ipod_count = y1_ipod_native_playlist_count();
     ctx.has_file_pl = ipod_has_file_playlists();
-    int total_items = ctx.ipod_count + (ctx.has_file_pl ? 1 : 0);
+    total_items = ctx.ipod_count + (ctx.has_file_pl ? 1 : 0);
+    if (cur_sel >= total_items)
+        cur_sel = total_items > 0 ? total_items - 1 : 0;
+    if (cur_sel < 0)
+        cur_sel = 0;
 
+    /* Re-initialize viewport, scroll lines, theme/SBS and title cleanly so
+     * returning from playlist_viewer_ex() (which uses pop_current_activity_without_refresh
+     * and shares list.c's static parent viewport) never corrupts the list UI. */
+    FOR_NB_SCREENS(i)
+    {
+        screens[i].scroll_stop();
+        viewportmanager_theme_enable(i, true, NULL);
+    }
     struct gui_synclist lists;
     gui_synclist_init(&lists, ipod_pl_catalog_get_name, &ctx, false, 1, NULL);
     gui_synclist_set_nb_items(&lists, total_items);
     gui_synclist_set_title(&lists, str(LANG_PLAYLISTS), Icon_Playlist);
     if (total_items > 0)
-        gui_synclist_select_item(&lists, 0);
+        gui_synclist_select_item(&lists, cur_sel);
+    gui_synclist_draw(&lists);
+
+    while (true)
+    {
+        int action;
+        if (list_do_action(CONTEXT_TREE, HZ / 2, &lists, &action))
+            continue;
+
+        if (action == ACTION_TREE_WPS)
+        {
+            return true;
+        }
+
+        if (action == ACTION_STD_OK && total_items > 0)
+        {
+            int sel = gui_synclist_get_sel_pos(&lists);
+            cur_sel = sel;
+            if (ctx.has_file_pl && sel == ctx.ipod_count)
+            {
+                reopen_last_ipod_pl = false;
+                reopen_file_pl = true;
+                if (catalog_view_playlists())
+                    return true;
+                reopen_file_pl = false;
+                goto restart;
+            }
+
+            char ipod_ref[32];
+            snprintf(ipod_ref, sizeof(ipod_ref), "ipod_pl:%d", sel);
+            last_ipod_pl_idx = sel;
+            last_ipod_viewer_sel = 0;
+            switch (playlist_viewer_ex(ipod_ref, &last_ipod_viewer_sel))
+            {
+                case PLAYLIST_VIEWER_OK:
+                    reopen_last_ipod_pl = true;
+                    return true;
+                case PLAYLIST_VIEWER_CANCEL:
+                    reopen_last_ipod_pl = false;
+                    goto restart;
+                case PLAYLIST_VIEWER_USB:
+                case PLAYLIST_VIEWER_MAINMENU:
+                default:
+                    reopen_last_ipod_pl = false;
+                    return false;
+            }
+        }
+        else if (action == ACTION_STD_CANCEL ||
+                 action == ACTION_STD_MENU ||
+                 action == ACTION_TREE_STOP)
+        {
+            reopen_last_ipod_pl = false;
+            reopen_file_pl = false;
+            return false;
+        }
+        else if (default_event_handler(action) == SYS_USB_CONNECTED)
+        {
+            reopen_last_ipod_pl = false;
+            reopen_file_pl = false;
+            return false;
+        }
+    }
+}
+
+/* Pick an iTunes playlist to add tracks to.
+ * Returns >= 0 for iTunes playlist index, -2 for "File Playlists", -1 on cancel. */
+int playlist_viewer_ipod_pick_playlist(void)
+{
+    struct ipod_pl_catalog_ctx ctx;
+    ctx.ipod_count = y1_ipod_native_playlist_count();
+    ctx.has_file_pl = true;
+    int total_items = ctx.ipod_count + 1;
+
+    FOR_NB_SCREENS(i)
+    {
+        screens[i].scroll_stop();
+        viewportmanager_theme_enable(i, true, NULL);
+    }
+    struct gui_synclist lists;
+    gui_synclist_init(&lists, ipod_pl_catalog_get_name, &ctx, false, 1, NULL);
+    gui_synclist_set_nb_items(&lists, total_items);
+    gui_synclist_set_title(&lists, str(LANG_PLAYLISTS), Icon_Playlist);
+    gui_synclist_select_item(&lists, 0);
     gui_synclist_draw(&lists);
 
     while (true)
@@ -1501,42 +1638,22 @@ bool playlist_viewer_ipod_catalog(void)
         if (list_do_action(CONTEXT_LIST, HZ / 2, &lists, &action))
             continue;
 
-        if (action == ACTION_STD_OK && total_items > 0)
+        if (action == ACTION_STD_OK)
         {
             int sel = gui_synclist_get_sel_pos(&lists);
-            if (ctx.has_file_pl && sel == ctx.ipod_count)
-            {
-                if (catalog_view_playlists())
-                    return true;
-                gui_synclist_draw(&lists);
-                continue;
-            }
-
-            char ipod_ref[32];
-            snprintf(ipod_ref, sizeof(ipod_ref), "ipod_pl:%d", sel);
-            int viewer_sel = 0;
-            switch (playlist_viewer_ex(ipod_ref, &viewer_sel))
-            {
-                case PLAYLIST_VIEWER_OK:
-                    return true;
-                case PLAYLIST_VIEWER_CANCEL:
-                    gui_synclist_draw(&lists);
-                    break;
-                case PLAYLIST_VIEWER_USB:
-                case PLAYLIST_VIEWER_MAINMENU:
-                default:
-                    return false;
-            }
+            if (sel == ctx.ipod_count)
+                return -2;
+            return sel;
         }
         else if (action == ACTION_STD_CANCEL ||
                  action == ACTION_STD_MENU ||
                  action == ACTION_TREE_STOP)
         {
-            return false;
+            return -1;
         }
         else if (default_event_handler(action) == SYS_USB_CONNECTED)
         {
-            return false;
+            return -1;
         }
     }
 }

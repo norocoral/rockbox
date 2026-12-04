@@ -47,6 +47,9 @@
 #include "bookmark.h"
 #include "root_menu.h"
 #include "general.h"
+#ifdef INNIOASIS_Y1
+#include "liby1.h"
+#endif
 
 /* Use for recursive directory search */
 struct add_track_context {
@@ -456,6 +459,110 @@ bool catalog_pick_new_playlist_name(char *pl_name, size_t buf_size,
     return do_save;
 }
 
+#ifdef INNIOASIS_Y1
+static bool catalog_add_to_ipod_playlist(int pl_idx, const char *sel, int sel_attr,
+                                         int (*add_cb)(const char *, bool))
+{
+    int old_n = y1_ipod_native_playlist_track_count(pl_idx);
+    if (old_n < 0)
+        old_n = 0;
+
+    int cap = old_n + 16;
+    char **owned = NULL;
+    int owned_n = 0, owned_cap = 0;
+    const char **paths = (const char **)malloc(sizeof(char *) * (size_t)cap);
+    if (!paths)
+        return false;
+
+    int total = 0;
+    for (int i = 0; i < old_n; i++)
+    {
+        const char *p = y1_ipod_native_playlist_track_path(pl_idx, i);
+        if (p && p[0])
+            paths[total++] = p;
+    }
+
+    int added = 0;
+    if (add_cb != NULL || (sel && (sel_attr & ATTR_DIRECTORY)))
+    {
+        const char *tmp_pl = "/.rockbox/.y1_ipod_add_tmp.m3u8";
+        remove(tmp_pl);
+        int r = (add_cb != NULL) ? add_cb(tmp_pl, true)
+                                 : catalog_insert_into(tmp_pl, true, sel, sel_attr);
+        if (r == 0)
+        {
+            int fd = open(tmp_pl, O_RDONLY);
+            if (fd >= 0)
+            {
+                char line[MAX_PATH + 8];
+                while (read_line(fd, line, sizeof(line)) > 0)
+                {
+                    char *s = line;
+                    if (s[0] == '\0' || s[0] == '#')
+                        continue;
+                    if (strncmp(s, "/mnt/sdcard/", 12) == 0)
+                        s += 11;
+                    size_t len = strlen(s);
+                    while (len > 0 && (s[len - 1] == '\r' || s[len - 1] == '\n'))
+                        s[--len] = '\0';
+                    if (len == 0)
+                        continue;
+                    if (total >= cap)
+                    {
+                        cap *= 2;
+                        const char **np = (const char **)realloc(paths, sizeof(char *) * (size_t)cap);
+                        if (!np) break;
+                        paths = np;
+                    }
+                    if (owned_n >= owned_cap)
+                    {
+                        int ncap = owned_cap ? owned_cap * 2 : 16;
+                        char **no = (char **)realloc(owned, sizeof(char *) * (size_t)ncap);
+                        if (!no) break;
+                        owned = no;
+                        owned_cap = ncap;
+                    }
+                    char *dup = (char *)malloc(len + 1);
+                    if (!dup) break;
+                    memcpy(dup, s, len + 1);
+                    owned[owned_n++] = dup;
+                    paths[total++] = dup;
+                    added++;
+                }
+                close(fd);
+            }
+        }
+        remove(tmp_pl);
+    }
+    else if (sel && sel[0])
+    {
+        const char *s = sel;
+        if (strncmp(s, "/mnt/sdcard/", 12) == 0)
+            s += 11;
+        paths[total++] = s;
+        added = 1;
+    }
+
+    bool ok = false;
+    if (added > 0)
+    {
+        ok = y1_ipod_native_save_playlist(pl_idx, paths, total);
+        if (ok)
+        {
+            const char *pl_name = y1_ipod_native_playlist_name(pl_idx);
+            splashf(HZ * 2, "Added %d to %s", added,
+                    pl_name ? pl_name : "iTunes");
+        }
+    }
+
+    for (int i = 0; i < owned_n; i++)
+        free(owned[i]);
+    free(owned);
+    free(paths);
+    return ok;
+}
+#endif
+
 static int (*ctx_add_to_playlist)(const char* playlist, bool new_playlist);
 bool catalog_add_to_a_playlist(const char* sel, int sel_attr,
                                bool new_playlist, char *m3u8name,
@@ -466,6 +573,19 @@ bool catalog_add_to_a_playlist(const char* sel, int sel_attr,
     size_t basename_start;
     if ((browser_status & CATBROWSE_PLAYLIST) == CATBROWSE_PLAYLIST)
         return false;
+
+#ifdef INNIOASIS_Y1
+    if (!new_playlist && (y1_usb_get_ipod_mode() || y1_ipod_native_is_active()))
+    {
+        int ipod_pl = playlist_viewer_ipod_pick_playlist();
+        if (ipod_pl == -1)
+            return false;
+        if (ipod_pl >= 0)
+            return catalog_add_to_ipod_playlist(ipod_pl, sel, sel_attr,
+                                                (int (*)(const char *, bool))add_to_pl_cb);
+        /* ipod_pl == -2: user chose "File Playlists", fall through */
+    }
+#endif
 
     if (initialize_catalog_buf(playlist, sizeof(playlist)) < 0)
         return false;

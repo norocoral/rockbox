@@ -611,7 +611,7 @@ int button_read_device(BDATA)
         if (!is_keys_locked() || (backlight_get_current_timeout() >= 0)) {
             if (!global_settings.bl_selective_actions || is_keys_locked() ||
                 (newly_pressed & BUTTON_SELECT) ||
-                (raw_wake_key && newly_pressed == 0)) {
+                (mem_resumed && raw_wake_key && newly_pressed == 0 && button_bitmap == 0)) {
                 y1_power_set_idle_sleep(false);
                 lcd_awake();
                 backlight_on();
@@ -643,9 +643,19 @@ int button_read_device(BDATA)
 #ifdef HAVE_SCROLLWHEEL
 #if defined(INNIOASIS_Y1)
     if (y1_wheel_pads_is_enabled() && !y1_display_is_early_suspended()) {
+        static bool was_pad_touched = false;
         int pad_steps = 0;
         if (y1_wheel_pads_poll_delta(&pad_steps, 16) && pad_steps != 0)
             wheel_ticks += pad_steps;
+        bool pad_touched = (y1_wheel_pads_read_mask() > 0);
+        if (was_pad_touched && !pad_touched && pad_steps == 0 &&
+            wheel_ticks == 0 && newly_pressed == 0 && button_bitmap == 0) {
+            /* Finger lifted with no inertia coasting: immediately flush any
+             * backlogged scroll events sitting in Rockbox's button_queue so
+             * scrolling stops dead on lift-off. */
+            button_clear_queue();
+        }
+        was_pad_touched = pad_touched;
     }
 #endif
     /* Reset backlight and poweroff timers */

@@ -124,8 +124,10 @@ int usb_detect(void)
 {
     static long last_usb_check_tick = 0;
     static bool cached_present = false;
+    static bool cached_vbus = false;
     static bool cached_serial = false;
     extern volatile long current_tick;
+    extern void lcd_awake(void);
     extern void backlight_on(void);
     extern void buttonlight_on(void);
     extern void reset_poweroff_timer(void);
@@ -136,21 +138,21 @@ int usb_detect(void)
     if (last_usb_check_tick == 0 || !TIME_BEFORE(now, last_usb_check_tick + interval))
     {
         bool prev_present = cached_present;
+        bool prev_vbus = cached_vbus;
         last_usb_check_tick = now ? now : 1;
         cached_serial = y1_is_serial_terminal_session();
+        cached_vbus = y1_power_usb_online();
         cached_present = cached_serial ? false : y1_power_usb_data_online();
 
-        /* Wake screen & grab wakelock immediately on USB insertion edge so
-         * kernel autosleep cannot re-suspend during USB_DEBOUNCE_POLL. */
-        if (!prev_present && cached_present)
+        /* Always wake device & display on any USB insertion edge (data or charger) */
+        if ((!prev_present && cached_present) || (!prev_vbus && cached_vbus))
         {
             y1_power_set_idle_sleep(false);
             if (y1_display_is_early_suspended())
-            {
-                backlight_on();
-                buttonlight_on();
-                reset_poweroff_timer();
-            }
+                lcd_awake();
+            backlight_on();
+            buttonlight_on();
+            reset_poweroff_timer();
         }
     }
 

@@ -41,7 +41,7 @@ static bool statusbar_theme_enabled;
 static int pf_sb_top = 0;
 
 #if defined(INNIOASIS_Y1) && defined(HAVE_LCD_COLOR)
-#define PF_ABC_OVERLAY_TICKS (2 * HZ)
+#define PF_ABC_OVERLAY_TICKS (HZ / 2)
 #define PF_ABC_RADIUS 26
 #define PF_ABC_FAST_WINDOW (HZ / 10)
 #define PF_ABC_REQUIRED_STREAK 24
@@ -51,6 +51,9 @@ static long scroll_abc_overlay_tick;
 static bool scroll_abc_overlay_visible;
 static long scroll_abc_last_wheel_tick;
 static int scroll_abc_fast_streak;
+static int scroll_y1_last_dir;
+static int scroll_y1_abc_div;
+static long scroll_y1_abc_ignore_until;
 #endif
 
 /*
@@ -5021,6 +5024,78 @@ static bool scroll_abc_overlay_active(void)
                        scroll_abc_overlay_tick + PF_ABC_OVERLAY_TICKS);
 }
 
+static bool scroll_abc_engage_current(void)
+{
+    if (number_of_slides <= 0 || pf_cfg.sort_albums_by == SORT_BY_YEAR)
+        return false;
+
+    int cur = (pf_state == pf_scrolling) ? target : center_index;
+    ucschar_t current;
+    char initial[5];
+    if (!scroll_abc_get_initial(cur, &current, initial))
+        return false;
+
+    size_t len = rb->strlen(initial);
+    rb->memcpy(scroll_abc_overlay, initial, len + 1);
+    scroll_abc_overlay_tick = *rb->current_tick;
+    scroll_abc_overlay_visible = true;
+    scroll_y1_abc_div = 0;
+    scroll_y1_abc_ignore_until = *rb->current_tick + (HZ * 180) / 1000;
+    rb->y1_wheel_pads_flush_pending();
+    return true;
+}
+
+static bool scroll_abc_move(int direction);
+
+static bool scroll_abc_handle_wheel(int button, int dir)
+{
+    if (!rb->global_settings->scroll_abc ||
+        number_of_slides <= 0 ||
+        pf_cfg.sort_albums_by == SORT_BY_YEAR)
+        return false;
+
+    bool smooth = rb->y1_wheel_pads_is_enabled();
+    bool already = scroll_abc_overlay_active();
+    bool fast_trig = smooth ? rb->y1_wheel_pads_is_fast_scroll()
+                            : scroll_abc_is_fast_wheel_action(button);
+
+    if (!already && !fast_trig)
+        return false;
+
+    if (!already)
+    {
+        scroll_y1_last_dir = dir;
+        return scroll_abc_engage_current();
+    }
+
+    if (TIME_BEFORE(*rb->current_tick, scroll_y1_abc_ignore_until))
+    {
+        scroll_abc_overlay_tick = *rb->current_tick;
+        return true;
+    }
+
+    if (scroll_y1_last_dir != dir)
+    {
+        scroll_y1_last_dir = dir;
+        scroll_y1_abc_div = 0;
+    }
+
+    if (smooth)
+    {
+        int div = rb->y1_wheel_pads_abc_step_divider();
+        if (++scroll_y1_abc_div < div)
+        {
+            scroll_abc_overlay_tick = *rb->current_tick;
+            return true;
+        }
+        scroll_y1_abc_div = 0;
+    }
+
+    if (!scroll_abc_move(dir))
+        scroll_abc_overlay_tick = *rb->current_tick;
+    return true;
+}
+
 static bool scroll_abc_move(int direction)
 {
     if (number_of_slides <= 0 || pf_cfg.sort_albums_by == SORT_BY_YEAR)
@@ -5585,6 +5660,8 @@ static int pictureflow_main(void)
         {
             scroll_abc_last_wheel_tick = 0;
             scroll_abc_fast_streak = 0;
+            if (!scroll_abc_overlay_active())
+                scroll_y1_abc_div = 0;
         }
 #endif
 
@@ -5657,10 +5734,7 @@ static int pictureflow_main(void)
             if ( pf_state == pf_idle || pf_state == pf_scrolling )
             {
 #if defined(INNIOASIS_Y1) && defined(HAVE_LCD_COLOR)
-                if (rb->global_settings->scroll_abc &&
-                    (scroll_abc_overlay_active() ||
-                     scroll_abc_is_fast_wheel_action(button)) &&
-                    scroll_abc_move(1))
+                if (scroll_abc_handle_wheel(button, 1))
                     break;
 #endif
                 show_next_slide();
@@ -5684,10 +5758,7 @@ static int pictureflow_main(void)
             if ( pf_state == pf_idle || pf_state == pf_scrolling )
             {
 #if defined(INNIOASIS_Y1) && defined(HAVE_LCD_COLOR)
-                if (rb->global_settings->scroll_abc &&
-                    (scroll_abc_overlay_active() ||
-                     scroll_abc_is_fast_wheel_action(button)) &&
-                    scroll_abc_move(-1))
+                if (scroll_abc_handle_wheel(button, -1))
                     break;
 #endif
                 show_previous_slide();

@@ -27,6 +27,7 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
                                                int* most_recent_selection);
 #ifdef INNIOASIS_Y1
 bool playlist_viewer_ipod_catalog(void);
+int playlist_viewer_ipod_pick_playlist(void);
 #endif
 bool search_playlist(void);
 

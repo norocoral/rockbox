@@ -95,7 +95,7 @@ static bool scroll_y1_pad_allow_wrap(struct gui_synclist *lists, int dir, bool b
     return allowed;
 }
 
-#define SCROLL_ABC_OVERLAY_TICKS (2 * HZ)
+#define SCROLL_ABC_OVERLAY_TICKS (HZ / 2)
 #define SCROLL_ABC_RADIUS 26
 
 static char scroll_abc_overlay[5];

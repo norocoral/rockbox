@@ -912,6 +912,10 @@ static const struct plugin_api rockbox_api = {
     y1_ipod_photo_count,
     plugin_y1_ipod_photo_get_info,
     y1_ipod_photo_load_rgb565,
+    y1_wheel_pads_is_enabled,
+    y1_wheel_pads_is_fast_scroll,
+    y1_wheel_pads_abc_step_divider,
+    y1_wheel_pads_flush_pending,
 #endif
 };
 

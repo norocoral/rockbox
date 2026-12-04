@@ -711,27 +711,6 @@ static int ratingitem_callback(int action,
 MENUITEM_FUNCTION(rating_item, 0, ID2P(LANG_MENU_SET_RATING),
                   set_rating_inline,
                   ratingitem_callback, Icon_Questionmark);
-#ifdef INNIOASIS_Y1
-static int toggle_favorite_inline(void)
-{
-    struct mp3entry* id3 = audio_current_track();
-    bool runtime_enabled = global_settings.runtimedb || global_settings.y1_ipod_usb_mode;
-    if (id3 && id3->tagcache_idx && runtime_enabled)
-    {
-        id3->favorite = (id3->favorite > 0) ? 0 : 1;
-        tagcache_update_numeric(id3->tagcache_idx - 1, tag_favorite, id3->favorite);
-        if (y1_ipod_native_is_active())
-            y1_ipod_native_record_favorite(id3->path, id3->favorite != 0);
-        splash(HZ, id3->favorite ? ID2P(LANG_Y1_ADDED_FAVORITES) : ID2P(LANG_Y1_REMOVED_FAVORITES));
-    }
-    else
-        splash(HZ*2, ID2P(LANG_ID3_NO_INFO));
-    return 0;
-}
-MENUITEM_FUNCTION(favorite_item, 0, ID2P(LANG_Y1_TOGGLE_FAVORITE),
-                  toggle_favorite_inline,
-                  ratingitem_callback, Icon_Bookmark);
-#endif
 #endif
 
 static char *wps_context_get_item_name(int selected_item, void * data,
@@ -1333,9 +1312,6 @@ MAKE_ONPLAYMENU( wps_onplay_menu, ID2P(LANG_ONPLAY_MENU_TITLE),
 #ifdef HAVE_TAGCACHE
            &wps_goto_db_artist_item, &wps_goto_db_album_item,
            &rating_item,
-#ifdef INNIOASIS_Y1
-           &favorite_item,
-#endif
 #endif
            &bookmark_menu,
            &view_cue_item,

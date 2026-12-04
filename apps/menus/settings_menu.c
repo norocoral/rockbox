@@ -172,14 +172,14 @@ static int tagcache_ipod_hide_callback(int action,
 #endif
 
 #ifdef HAVE_TC_RAMCACHE
-MENUITEM_SETTING(tagcache_ram, &global_settings.tagcache_ram, TC_IPOD_HIDE_CB);
+MENUITEM_SETTING(tagcache_ram, &global_settings.tagcache_ram, NULL);
 #endif
 MENUITEM_SETTING(tagcache_autoupdate, &global_settings.tagcache_autoupdate, TC_IPOD_HIDE_CB);
 MENUITEM_FUNCTION(tc_init, 0, ID2P(LANG_TAGCACHE_FORCE_UPDATE),
                   (int(*)(void))tagcache_rebuild_with_splash, TC_IPOD_HIDE_CB, Icon_NOICON);
 MENUITEM_FUNCTION(tc_update, 0, ID2P(LANG_TAGCACHE_UPDATE),
                   (int(*)(void))tagcache_update_with_splash, NULL, Icon_NOICON);
-MENUITEM_SETTING(runtimedb, &global_settings.runtimedb, TC_IPOD_HIDE_CB);
+MENUITEM_SETTING(runtimedb, &global_settings.runtimedb, NULL);
 
 MENUITEM_FUNCTION(tc_export, 0, ID2P(LANG_TAGCACHE_EXPORT),
                   tagtree_export,

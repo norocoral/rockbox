@@ -970,6 +970,7 @@ static void tagtree_buffer_event(unsigned short id, void *ev_data)
         id3->playcount  = tagcache_get_numeric(&tcs, tag_playcount);
         if (!id3->rating)
             id3->rating = tagcache_get_numeric(&tcs, tag_rating);
+        id3->favorite   = tagcache_get_numeric(&tcs, tag_favorite);
         id3->lastplayed = tagcache_get_numeric(&tcs, tag_lastplayed);
         id3->score      = tagcache_get_numeric(&tcs, tag_virt_autoscore) / 10;
         id3->playtime   = tagcache_get_numeric(&tcs, tag_playtime);

@@ -814,6 +814,34 @@ static void free_tempbuf(void)
     tempbuf_size = 0;
 }
 
+#if defined(HAVE_TC_RAMCACHE) && defined(INNIOASIS_Y1)
+static long find_entry_ram_y1_ipod(const char *filename)
+{
+    if (!tc_stat.ramcache || !tcramcache.hdr || !y1_ipod_native_is_active())
+        return -1;
+
+    tcrc_buffer_lock();
+    int count = current_tcmh.tch.entry_count;
+    for (int i = 0; i < count; i++)
+    {
+        if (tcramcache.hdr->indices[i].flag & FLAG_DELETED)
+            continue;
+        int32_t seek = tcramcache.hdr->indices[i].tag_seek[tag_filename];
+        if (seek < 0)
+            continue;
+        struct tagfile_entry *ep =
+            (struct tagfile_entry *)&tcramcache.hdr->tags[tag_filename][seek];
+        if (strcasecmp(ep->tag_data, filename) == 0)
+        {
+            tcrc_buffer_unlock();
+            return i;
+        }
+    }
+    tcrc_buffer_unlock();
+    return -1;
+}
+#endif
+
 #if defined(HAVE_TC_RAMCACHE) && defined(HAVE_DIRCACHE)
 /* find the ramcache entry corresponding to the file indicated by
  * filename and dc (it's corresponding dircache id). */
@@ -821,31 +849,6 @@ static long find_entry_ram(const char *filename)
 {
     static long last_pos = 0;
     struct dircache_fileref dcfref;
-
-#ifdef INNIOASIS_Y1
-    if (tc_stat.ramcache && tcramcache.hdr && y1_ipod_native_is_active())
-    {
-        tcrc_buffer_lock();
-        int count = current_tcmh.tch.entry_count;
-        for (int i = 0; i < count; i++)
-        {
-            if (tcramcache.hdr->indices[i].flag & FLAG_DELETED)
-                continue;
-            int32_t seek = tcramcache.hdr->indices[i].tag_seek[tag_filename];
-            if (seek < 0)
-                continue;
-            struct tagfile_entry *ep =
-                (struct tagfile_entry *)&tcramcache.hdr->tags[tag_filename][seek];
-            if (strcasecmp(ep->tag_data, filename) == 0)
-            {
-                tcrc_buffer_unlock();
-                return i;
-            }
-        }
-        tcrc_buffer_unlock();
-        return -1;
-    }
-#endif
 
     /* Check if tagcache is loaded into ram. */
     if (!tc_stat.ramcache
@@ -1005,6 +1008,12 @@ static long find_entry_disk(const char *filename_raw, bool localfd)
 static int find_index(const char *filename)
 {
     long idx_id = -1;
+
+#if defined(HAVE_TC_RAMCACHE) && defined(INNIOASIS_Y1)
+    idx_id = find_entry_ram_y1_ipod(filename);
+    if (idx_id >= 0)
+        return idx_id;
+#endif
 
 #if defined(HAVE_TC_RAMCACHE) && defined(HAVE_DIRCACHE)
     idx_id = find_entry_ram(filename);
@@ -3934,6 +3943,17 @@ long tagcache_increase_serial(void)
 
 void tagcache_update_numeric(int idx_id, int tag, long data)
 {
+#if defined(INNIOASIS_Y1) && defined(HAVE_TC_RAMCACHE)
+    if (y1_ipod_native_is_active() && tc_stat.ramcache && tcramcache.hdr &&
+        idx_id >= 0 && idx_id < current_tcmh.tch.entry_count &&
+        TAGCACHE_IS_NUMERIC(tag))
+    {
+        tcrc_buffer_lock();
+        tcramcache.hdr->indices[idx_id].tag_seek[tag] = (int32_t)data;
+        tcrc_buffer_unlock();
+        return;
+    }
+#endif
     queue_command(CMD_UPDATE_NUMERIC, idx_id, tag, data);
 }
 #endif /* !__PCTOOL__ */
