@@ -380,3 +380,6 @@ dist/
 
 # vscode
 /.vscode/
+
+# Y2 Reborn build directory
+build_y2_reborn/

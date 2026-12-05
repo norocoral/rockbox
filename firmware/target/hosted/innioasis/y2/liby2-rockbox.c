@@ -9,8 +9,10 @@
  */
 #define RB_FILESYSTEM_OS
 #include <errno.h>
+#include <execinfo.h>
 #include <fcntl.h>
 #include <linux/fb.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -19,6 +21,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/mount.h>
 #include <sys/reboot.h>
 #include <unistd.h>
 
@@ -29,14 +32,65 @@ extern void y2_pcm_set_bt_device(const char *mac);
 /* ── Core / Sysfs / Logging ──────────────────────────────────────────────── */
 
 static bool g_log_enabled = false;
+static int g_log_fd = -1;
+
+static void y2_ensure_log_fd(void)
+{
+    if (g_log_fd >= 0)
+        return;
+    /* /media/internal/music is Internal Storage root over USB MTP; /media/sd is often read-only */
+    g_log_fd = open("/media/internal/music/rockbox_y2.log", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    if (g_log_fd < 0)
+        g_log_fd = open("/media/sd/rockbox_y2.log", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    if (g_log_fd < 0)
+        g_log_fd = open("/media/internal/rockbox_y2.log", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    if (g_log_fd < 0)
+        g_log_fd = open("/tmp/rockbox_y2.log", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+}
+
+static void y2_crash_handler(int sig)
+{
+    y2_ensure_log_fd();
+    char buf[96];
+    int n = snprintf(buf, sizeof(buf), "\n=== ROCKBOX Y2 CRASH: signal %d ===\n", sig);
+    if (g_log_fd >= 0 && n > 0) {
+        (void)write(g_log_fd, buf, (size_t)n);
+        void *bt[32];
+        int frames = backtrace(bt, 32);
+        backtrace_symbols_fd(bt, frames, g_log_fd);
+        fsync(g_log_fd);
+    }
+    _exit(128 + sig);
+}
+
+__attribute__((constructor))
+static void y2_early_log_init(void)
+{
+    /* Y2Linux keeps /media/sd mounted read-only between writes; remount rw
+     * before main() so Rockbox can persist config.cfg, skins, and resolution. */
+    if (mount(NULL, "/media/sd", NULL, MS_REMOUNT, NULL) != 0)
+        (void)system("mount -o remount,rw /media/sd >/dev/null 2>&1");
+
+    signal(SIGSEGV, y2_crash_handler);
+    signal(SIGABRT, y2_crash_handler);
+    signal(SIGBUS,  y2_crash_handler);
+    signal(SIGILL,  y2_crash_handler);
+    signal(SIGFPE,  y2_crash_handler);
+}
 
 int y1_init(void)
 {
+    y1_log("[y2] y1_init()\n");
+    /* Y2Linux keeps /media/sd mounted read-only between writes; remount rw so
+     * Rockbox can persist config.cfg, skin settings, resolution, and tagcache. */
+    if (mount(NULL, "/media/sd", NULL, MS_REMOUNT, NULL) != 0)
+        (void)system("mount -o remount,rw /media/sd >/dev/null 2>&1");
     return 0;
 }
 
 void y1_shutdown(void)
 {
+    sync();
     y1_fb_close();
 }
 
@@ -86,8 +140,12 @@ void y1_log_set_enabled(bool enabled) { g_log_enabled = enabled; }
 bool y1_log_is_enabled(void) { return g_log_enabled; }
 void y1_log_raw(const char *msg, size_t len)
 {
-    if (g_log_enabled && msg && len > 0)
-        (void)write(STDERR_FILENO, msg, len);
+    if (!g_log_enabled || !msg || len == 0)
+        return;
+    (void)write(STDERR_FILENO, msg, len);
+    y2_ensure_log_fd();
+    if (g_log_fd >= 0)
+        (void)write(g_log_fd, msg, len);
 }
 void y1_log(const char *msg)
 {
@@ -198,13 +256,16 @@ int y1_fb_init(void)
         return 0;
 
     g_fb_fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
-    if (g_fb_fd < 0)
+    if (g_fb_fd < 0) {
+        y1_logf("[y2] open(/dev/fb0) failed: errno=%d (%s)\n", errno, strerror(errno));
         return -1;
+    }
 
     struct fb_var_screeninfo vinfo;
     struct fb_fix_screeninfo finfo;
     if (ioctl(g_fb_fd, FBIOGET_VSCREENINFO, &vinfo) < 0 ||
         ioctl(g_fb_fd, FBIOGET_FSCREENINFO, &finfo) < 0) {
+        y1_logf("[y2] fb ioctl failed: errno=%d (%s)\n", errno, strerror(errno));
         close(g_fb_fd);
         g_fb_fd = -1;
         return -1;
@@ -215,9 +276,12 @@ int y1_fb_init(void)
     g_fb_bpp = (int)vinfo.bits_per_pixel;
     g_fb_stride = (int)finfo.line_length;
     g_fb_size = (size_t)finfo.smem_len;
+    y1_logf("[y2] /dev/fb0: %dx%d bpp=%d stride=%d smem_len=%zu\n",
+            g_fb_w, g_fb_h, g_fb_bpp, g_fb_stride, g_fb_size);
 
     g_fb_mem = (uint8_t *)mmap(NULL, g_fb_size, PROT_READ | PROT_WRITE, MAP_SHARED, g_fb_fd, 0);
     if (g_fb_mem == MAP_FAILED) {
+        y1_logf("[y2] mmap(/dev/fb0) failed: errno=%d (%s)\n", errno, strerror(errno));
         g_fb_mem = NULL;
         close(g_fb_fd);
         g_fb_fd = -1;
@@ -276,10 +340,14 @@ void y1_fb_blit_rgb565_rect(const uint16_t *src_base, int src_stride_px,
     if (w <= 0 || h <= 0)
         return;
 
+    size_t bpp_bytes = (g_fb_bpp == 32) ? 4u : 2u;
     if (g_fb_bpp == 16) {
         for (int row = 0; row < h; row++) {
+            size_t row_off = (size_t)(y + row) * (size_t)g_fb_stride;
+            if (row_off + (size_t)(x + w) * bpp_bytes > g_fb_size)
+                break;
             const uint16_t *s = src_base + (y + row) * src_stride_px + x;
-            uint16_t *d = (uint16_t *)(g_fb_mem + (y + row) * g_fb_stride) + x;
+            uint16_t *d = (uint16_t *)(g_fb_mem + row_off) + x;
             if (blend_cb) {
                 for (int col = 0; col < w; col++)
                     d[col] = blend_cb(x + col, y + row, s[col], blend_user);
@@ -289,8 +357,11 @@ void y1_fb_blit_rgb565_rect(const uint16_t *src_base, int src_stride_px,
         }
     } else if (g_fb_bpp == 32) {
         for (int row = 0; row < h; row++) {
+            size_t row_off = (size_t)(y + row) * (size_t)g_fb_stride;
+            if (row_off + (size_t)(x + w) * bpp_bytes > g_fb_size)
+                break;
             const uint16_t *s = src_base + (y + row) * src_stride_px + x;
-            uint32_t *d = (uint32_t *)(g_fb_mem + (y + row) * g_fb_stride) + x;
+            uint32_t *d = (uint32_t *)(g_fb_mem + row_off) + x;
             for (int col = 0; col < w; col++) {
                 uint16_t px = blend_cb ? blend_cb(x + col, y + row, s[col], blend_user) : s[col];
                 d[col] = rgb565_to_xrgb8888(px);
@@ -449,9 +520,84 @@ static bool g_bt_connected = false;
 static char g_bt_connected_mac[32] = "";
 static char g_bt_connected_name[64] = "";
 
+static bool parse_mac_le(const char *mac_str, uint8_t out_le[6])
+{
+    unsigned int b[6];
+    if (sscanf(mac_str, "%02x:%02x:%02x:%02x:%02x:%02x",
+               &b[5], &b[4], &b[3], &b[2], &b[1], &b[0]) != 6)
+        return false;
+    for (int i = 0; i < 6; i++)
+        out_le[i] = (uint8_t)b[i];
+    return true;
+}
+
+static void format_mac_from_le(const uint8_t le[6], char out[24])
+{
+    snprintf(out, 24, "%02X:%02X:%02X:%02X:%02X:%02X",
+             le[5], le[4], le[3], le[2], le[1], le[0]);
+}
+
+static int query_bt_devices(const char *cmd, struct y1_bt_device *out_devs, int max_devs, bool mark_paired)
+{
+    if (!out_devs || max_devs <= 0)
+        return 0;
+    FILE *fp = popen(cmd, "r");
+    if (!fp)
+        return 0;
+    int count = 0;
+    char line[256];
+    while (count < max_devs && fgets(line, sizeof(line), fp)) {
+        if (strncmp(line, "Device ", 7) != 0)
+            continue;
+        char mac[24] = "";
+        const char *p = line + 7;
+        if (strlen(p) < 17)
+            continue;
+        memcpy(mac, p, 17);
+        mac[17] = '\0';
+        uint8_t bd[6];
+        if (!parse_mac_le(mac, bd))
+            continue;
+
+        struct y1_bt_device *dev = &out_devs[count];
+        memset(dev, 0, sizeof(*dev));
+        memcpy(dev->bdaddr, bd, 6);
+        const char *name = (p[17] == ' ') ? p + 18 : mac;
+        size_t nlen = strcspn(name, "\r\n");
+        if (nlen >= sizeof(dev->name))
+            nlen = sizeof(dev->name) - 1;
+        memcpy(dev->name, name, nlen);
+        dev->name[nlen] = '\0';
+        dev->paired = mark_paired;
+        dev->connected = (g_bt_connected && strcasecmp(g_bt_connected_mac, mac) == 0);
+        dev->volume = -1000;
+        dev->receiver_volume = -1000;
+        count++;
+    }
+    pclose(fp);
+    return count;
+}
+
+static void refresh_bt_connected(void)
+{
+    struct y1_bt_device tmp[1];
+    if (query_bt_devices("bluetoothctl devices Connected 2>/dev/null", tmp, 1, true) > 0) {
+        g_bt_connected = true;
+        format_mac_from_le(tmp[0].bdaddr, g_bt_connected_mac);
+        snprintf(g_bt_connected_name, sizeof(g_bt_connected_name), "%s", tmp[0].name);
+        y2_pcm_set_bt_device(g_bt_connected_mac);
+    } else {
+        g_bt_connected = false;
+        g_bt_connected_mac[0] = '\0';
+        g_bt_connected_name[0] = '\0';
+    }
+}
+
 void y1_bt_init(void)
 {
     g_bt_enabled = (access("/data/bluetooth/enabled", F_OK) == 0);
+    if (g_bt_enabled)
+        refresh_bt_connected();
 }
 
 void y1_bt_set_callbacks(const struct y1_bt_callbacks *cbs) { (void)cbs; }
@@ -463,10 +609,10 @@ bool y1_bt_is_enabled(void) { return g_bt_enabled; }
 void y1_bt_set_enabled(bool enable)
 {
     g_bt_enabled = enable;
-    if (enable)
-        (void)system("/usr/sbin/y2-platform bluetooth on >/dev/null 2>&1 &");
-    else {
-        (void)system("/usr/sbin/y2-platform bluetooth off >/dev/null 2>&1 &");
+    if (enable) {
+        (void)system("/usr/sbin/y2-platform bluetooth on >/dev/null 2>&1 || bluetoothctl power on >/dev/null 2>&1 &");
+    } else {
+        (void)system("/usr/sbin/y2-platform bluetooth off >/dev/null 2>&1 || bluetoothctl power off >/dev/null 2>&1 &");
         g_bt_connected = false;
         g_bt_connected_mac[0] = '\0';
         g_bt_connected_name[0] = '\0';
@@ -483,27 +629,44 @@ const char *y1_bt_get_connected_name(void) { return g_bt_connected_name; }
 
 int y1_bt_start_scan(void)
 {
-    return system("/usr/sbin/y2-platform bluetooth scan >/dev/null 2>&1 &");
+    return system("bluetoothctl --timeout 10 scan on >/dev/null 2>&1 &");
 }
 bool y1_bt_is_scanning(void) { return false; }
-int y1_bt_get_devices(struct y1_bt_device *out_devs, int max_devs) { (void)out_devs; (void)max_devs; return 0; }
-int y1_bt_get_paired_devices(struct y1_bt_device *out_devs, int max_devs) { (void)out_devs; (void)max_devs; return 0; }
-int y1_bt_get_new_devices(struct y1_bt_device *out_devs, int max_devs) { (void)out_devs; (void)max_devs; return 0; }
+
+int y1_bt_get_devices(struct y1_bt_device *out_devs, int max_devs)
+{
+    refresh_bt_connected();
+    return query_bt_devices("bluetoothctl devices 2>/dev/null", out_devs, max_devs, false);
+}
+
+int y1_bt_get_paired_devices(struct y1_bt_device *out_devs, int max_devs)
+{
+    refresh_bt_connected();
+    return query_bt_devices("bluetoothctl devices Paired 2>/dev/null", out_devs, max_devs, true);
+}
+
+int y1_bt_get_new_devices(struct y1_bt_device *out_devs, int max_devs)
+{
+    return query_bt_devices("bluetoothctl devices 2>/dev/null", out_devs, max_devs, false);
+}
 
 int y1_bt_connect_device(const uint8_t bdaddr[6])
 {
     char mac[24];
-    snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X",
-             bdaddr[0], bdaddr[1], bdaddr[2], bdaddr[3], bdaddr[4], bdaddr[5]);
-    char cmd[128];
-    snprintf(cmd, sizeof(cmd), "/usr/sbin/y2-platform bluetooth connect %s >/dev/null 2>&1", mac);
+    format_mac_from_le(bdaddr, mac);
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd),
+             "bluetoothctl pair %s >/dev/null 2>&1; bluetoothctl trust %s >/dev/null 2>&1; bluetoothctl connect %s >/dev/null 2>&1",
+             mac, mac, mac);
     int r = system(cmd);
-    if (r == 0) {
+    refresh_bt_connected();
+    if (r == 0 || g_bt_connected) {
         g_bt_connected = true;
         snprintf(g_bt_connected_mac, sizeof(g_bt_connected_mac), "%s", mac);
         y2_pcm_set_bt_device(mac);
+        return 0;
     }
-    return r;
+    return -1;
 }
 
 int y1_bt_connect_device_with_pin(const uint8_t bdaddr[6], const char *pin)
@@ -514,7 +677,13 @@ int y1_bt_connect_device_with_pin(const uint8_t bdaddr[6], const char *pin)
 
 void y1_bt_disconnect(void)
 {
-    (void)system("/usr/sbin/y2-platform bluetooth disconnect >/dev/null 2>&1");
+    if (g_bt_connected_mac[0]) {
+        char cmd[128];
+        snprintf(cmd, sizeof(cmd), "bluetoothctl disconnect %s >/dev/null 2>&1", g_bt_connected_mac);
+        (void)system(cmd);
+    } else {
+        (void)system("bluetoothctl disconnect >/dev/null 2>&1");
+    }
     g_bt_connected = false;
     g_bt_connected_mac[0] = '\0';
     g_bt_connected_name[0] = '\0';
@@ -523,10 +692,17 @@ void y1_bt_disconnect(void)
 
 void y1_bt_forget_device(const uint8_t bdaddr[6])
 {
+    char mac[24];
+    format_mac_from_le(bdaddr, mac);
     char cmd[128];
-    snprintf(cmd, sizeof(cmd), "/usr/sbin/y2-platform bluetooth forget %02X:%02X:%02X:%02X:%02X:%02X >/dev/null 2>&1",
-             bdaddr[0], bdaddr[1], bdaddr[2], bdaddr[3], bdaddr[4], bdaddr[5]);
+    snprintf(cmd, sizeof(cmd), "bluetoothctl remove %s >/dev/null 2>&1", mac);
     (void)system(cmd);
+    if (strcasecmp(g_bt_connected_mac, mac) == 0) {
+        g_bt_connected = false;
+        g_bt_connected_mac[0] = '\0';
+        g_bt_connected_name[0] = '\0';
+        y2_pcm_set_bt_device(NULL);
+    }
 }
 
 bool y1_bt_a2dp_is_streaming(void) { return g_bt_connected; }

@@ -41,16 +41,18 @@ static int y1_resolution_mode = 0; /* 0 = Normal (480x360), 1 = Classic (320x240
 
 void lcd_init_device(void)
 {
+    /* Always initialize Rockbox's internal framebuffer pointer first so
+     * lcd_clear_display()/lcd_puts() never dereference NULL even if /dev/fb0
+     * is unavailable or delayed. */
+    framebuffer = FBADDR(0, 0);
+
     if (y1_fb_init() < 0)
         return;
-
-    /* Preserve boot splash in mapped_fb until first Rockbox lcd_update() */
-    framebuffer = FBADDR(0, 0);
 
 #ifdef HAVE_LCD_ENABLE
     lcd_set_active(true);
 #endif
-    y1_log("[lcd-y1] LCD device initialized via liby1.\n");
+    y1_log("[lcd-y2] LCD device initialized.\n");
 }
 
 void lcd_enable(bool on)

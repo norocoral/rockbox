@@ -36,6 +36,30 @@ void *lc_open(const char *filename, unsigned char *buf, size_t buf_size)
     const char *fpath = handle_special_dirs(filename, 0, path, sizeof(path));
 
     void *handle = dlopen(fpath, RTLD_NOW);
+#ifdef INNIOASIS_Y2_REBORN
+    if (handle == NULL && fpath != NULL)
+    {
+        /* Fallback for noexec mounts (/media/sd): copy shared object to /tmp and dlopen */
+        const char *base = strrchr(fpath, '/');
+        base = base ? base + 1 : fpath;
+        char tmppath[160];
+        snprintf(tmppath, sizeof(tmppath), "/tmp/rb_lc_%s", base);
+        int src = open(fpath, O_RDONLY | O_CLOEXEC);
+        if (src >= 0) {
+            unlink(tmppath);
+            int dst = open(tmppath, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0755);
+            if (dst >= 0) {
+                char cbuf[8192];
+                ssize_t n;
+                while ((n = read(src, cbuf, sizeof(cbuf))) > 0)
+                    (void)!write(dst, cbuf, (size_t)n);
+                close(dst);
+                handle = dlopen(tmppath, RTLD_NOW);
+            }
+            close(src);
+        }
+    }
+#endif
     if (handle == NULL)
     {
         const char *err = dlerror();

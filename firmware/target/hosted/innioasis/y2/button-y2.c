@@ -32,6 +32,8 @@
 static int ev_fds[MAX_EVDEV_FDS];
 static int ev_fd_count = 0;
 static volatile int current_buttons = BUTTON_NONE;
+static volatile int pending_wheel_fwd = 0;
+static volatile int pending_wheel_back = 0;
 static volatile bool input_running = false;
 static pthread_t input_thread;
 
@@ -96,28 +98,25 @@ static void *y2_input_loop(void *arg)
                 if (ev.type != EV_KEY)
                     continue;
 
-                /* Wheel events from apt32f-wheel.c */
-                if (ev.value == 1) {
+                /* Wheel events from apt32f-wheel.c — defer posting to button_read_device()
+                 * so we never call Rockbox kernel APIs from a raw pthread. */
+                if (ev.value != 0) {
                     if (ev.code == KEY_UP || ev.code == KEY_PAGEUP) {
-                        backlight_on();
-                        button_queue_post(BUTTON_SCROLL_BACK, 1);
+                        pending_wheel_back++;
                         continue;
                     }
                     if (ev.code == KEY_DOWN || ev.code == KEY_PAGEDOWN) {
-                        backlight_on();
-                        button_queue_post(BUTTON_SCROLL_FWD, 1);
+                        pending_wheel_fwd++;
                         continue;
                     }
                 }
 
                 int btn = map_keycode_to_button(ev.code);
                 if (btn != BUTTON_NONE) {
-                    if (ev.value) {
-                        backlight_on();
+                    if (ev.value)
                         current_buttons |= btn;
-                    } else {
+                    else
                         current_buttons &= ~btn;
-                    }
                 }
             }
         }
@@ -137,7 +136,7 @@ void button_init_device(void)
         while ((ent = readdir(dir)) != NULL && ev_fd_count < MAX_EVDEV_FDS) {
             if (strncmp(ent->d_name, "event", 5) != 0)
                 continue;
-            char path[64];
+            char path[300];
             snprintf(path, sizeof(path), "/dev/input/%s", ent->d_name);
             int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
             if (fd >= 0)
@@ -169,6 +168,16 @@ int button_read_device(int *data)
 {
     if (data)
         *data = 0;
+    while (pending_wheel_fwd > 0) {
+        pending_wheel_fwd--;
+        backlight_on();
+        button_queue_post(BUTTON_SCROLL_FWD, 1);
+    }
+    while (pending_wheel_back > 0) {
+        pending_wheel_back--;
+        backlight_on();
+        button_queue_post(BUTTON_SCROLL_BACK, 1);
+    }
     return current_buttons;
 }
 
