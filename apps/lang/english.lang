@@ -11487,13 +11487,13 @@
   desc: Onplay pictureflow
   user: core
   <source>
-    *: "PictureFlow"
+    *: "Cover Flow"
   </source>
   <dest>
-    *: "PictureFlow"
+    *: "Cover Flow"
   </dest>
   <voice>
-    *: "open picture flow"
+    *: "open cover flow"
   </voice>
 </phrase>
 <phrase>

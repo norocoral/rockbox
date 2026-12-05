@@ -11237,13 +11237,13 @@
   desc: Onplay pictureflow
   user: core
   <source>
-    *: "PictureFlow"
+    *: "Cover Flow"
   </source>
   <dest>
-    *: "픽쳐플로우"
+    *: "커버 플로우"
   </dest>
   <voice>
-    *: "픽쳐 플로우 열기"
+    *: "커버 플로우 열기"
   </voice>
 </phrase>
 <phrase>

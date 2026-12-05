@@ -767,9 +767,14 @@ static enum pv_context_result open_with(const struct playlist_entry *current_tra
 #endif /* HAVE_HOTKEY */
 
 #ifdef HAVE_TAGCACHE
+static int load_pictureflow_plugin(const char* plugin, const char* file)
+{
+    (void)plugin;
+    return plugin_load(PLUGIN_DEMOS_DIR "/pictureflow.rock", file);
+}
 static enum pv_context_result open_pictureflow(const struct playlist_entry *current_track)
 {
-    return open_with_plugin(current_track, "pictureflow", &filetype_load_plugin);
+    return open_with_plugin(current_track, "pictureflow", &load_pictureflow_plugin);
 }
 #endif
 #endif /*defined(HAVE_HOTKEY) || defined(HAVE_TAGCACHE)*/
@@ -1559,6 +1564,50 @@ restart:
         if (action == ACTION_TREE_WPS)
         {
             return true;
+        }
+
+        if (action == ACTION_STD_CONTEXT && total_items > 0)
+        {
+            int sel = gui_synclist_get_sel_pos(&lists);
+            cur_sel = sel;
+            if (ctx.has_file_pl && sel == ctx.ipod_count)
+                continue;
+
+            MENUITEM_STRINGLIST(ipod_pl_ctx_menu, ID2P(LANG_PLAYLIST),
+                                NULL,
+                                ID2P(LANG_PLAY),
+                                ID2P(LANG_SHUFFLE),
+                                ID2P(LANG_VIEW));
+            int choice = do_menu(&ipod_pl_ctx_menu, NULL, NULL, false);
+            if (choice == 0 || choice == 1)
+            {
+                int n = y1_ipod_native_playlist_track_count(sel);
+                if (n > 0 && warn_on_pl_erase())
+                {
+                    playlist_create(NULL, NULL);
+                    for (int i = 0; i < n; i++)
+                    {
+                        const char *p = y1_ipod_native_playlist_track_path(sel, i);
+                        if (p && p[0])
+                            playlist_insert_track(NULL, p, PLAYLIST_INSERT_LAST, false, false);
+                    }
+                    global_settings.playlist_shuffle = (choice == 1) ? 1 : 0;
+                    if (choice == 1)
+                        playlist_shuffle(0, -1);
+                    playlist_start(0, 0, 0);
+                    reopen_last_ipod_pl = false;
+                    return true;
+                }
+                goto restart;
+            }
+            else if (choice == 2)
+            {
+                action = ACTION_STD_OK;
+            }
+            else
+            {
+                goto restart;
+            }
         }
 
         if (action == ACTION_STD_OK && total_items > 0)

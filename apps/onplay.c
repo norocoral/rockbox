@@ -1029,7 +1029,11 @@ static bool onplay_load_plugin(void *param)
     if (!prepare_database_sel(param))
         return false;
 #endif
-    int ret = filetype_load_plugin((const char*)param, selected_file.path);
+    int ret;
+    if (strcmp((const char*)param, "pictureflow") == 0)
+        ret = plugin_load(PLUGIN_DEMOS_DIR "/pictureflow.rock", selected_file.path);
+    else
+        ret = filetype_load_plugin((const char*)param, selected_file.path);
     if (ret == PLUGIN_USB_CONNECTED)
         onplay_result = ONPLAY_RELOAD_DIR;
     else if (ret == PLUGIN_GOTO_PLUGIN)

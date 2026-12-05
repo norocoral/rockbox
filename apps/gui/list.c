@@ -58,6 +58,7 @@ static list_get_name *abc_name_callback;
 
 #if defined(INNIOASIS_Y1) && defined(HAVE_LCD_COLOR)
 extern bool y1_wheel_pads_is_enabled(void);
+extern int  y1_wheel_pads_read_mask(void);
 extern bool y1_wheel_pads_is_fast_scroll(void);
 extern int  y1_wheel_pads_abc_step_divider(void);
 extern uint32_t y1_wheel_pads_get_touch_gen(void);
@@ -351,8 +352,11 @@ static bool scroll_abc_move(struct gui_synclist *lists, int direction,
 
 static bool scroll_abc_overlay_active(void)
 {
-    return scroll_abc_overlay_visible &&
-           TIME_BEFORE(current_tick,
+    if (!scroll_abc_overlay_visible)
+        return false;
+    if (y1_wheel_pads_is_enabled() && y1_wheel_pads_read_mask() > 0)
+        scroll_abc_overlay_tick = current_tick;
+    return TIME_BEFORE(current_tick,
                        scroll_abc_overlay_tick + SCROLL_ABC_OVERLAY_TICKS);
 }
 
@@ -1408,6 +1412,16 @@ bool list_do_action(int context, int timeout,
     timeout = list_do_action_timeout(lists, timeout);
     keyclick_set_callback(gui_synclist_keyclick_callback, lists);
     *action = get_action(context, timeout);
+#if defined(INNIOASIS_Y1) && defined(HAVE_LCD_COLOR)
+    if (scroll_abc_overlay_visible &&
+        (*action == ACTION_STD_OK || *action == ACTION_STD_CANCEL ||
+         *action == ACTION_STD_MENU || *action == ACTION_STD_CONTEXT ||
+         *action == ACTION_TREE_WPS || *action == ACTION_TREE_STOP))
+    {
+        scroll_abc_overlay_visible = false;
+        scroll_abc_overlay_owner = NULL;
+    }
+#endif
     return gui_synclist_do_button(lists, action);
 }
 

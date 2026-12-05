@@ -1062,6 +1062,7 @@ struct plugin_api {
     bool (*y1_ipod_photo_get_info)(int idx, void *out_info);
     bool (*y1_ipod_photo_load_rgb565)(int idx, uint16_t **out_rgb565, int *out_w, int *out_h);
     bool (*y1_wheel_pads_is_enabled)(void);
+    int  (*y1_wheel_pads_read_mask)(void);
     bool (*y1_wheel_pads_is_fast_scroll)(void);
     int  (*y1_wheel_pads_abc_step_divider)(void);
     void (*y1_wheel_pads_flush_pending)(void);

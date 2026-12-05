@@ -644,15 +644,25 @@ int button_read_device(BDATA)
 #if defined(INNIOASIS_Y1)
     if (y1_wheel_pads_is_enabled() && !y1_display_is_early_suspended()) {
         static bool was_pad_touched = false;
+        static int pad_still_ticks = 0;
         int pad_steps = 0;
         if (y1_wheel_pads_poll_delta(&pad_steps, 16) && pad_steps != 0)
             wheel_ticks += pad_steps;
         bool pad_touched = (y1_wheel_pads_read_mask() > 0);
-        if (was_pad_touched && !pad_touched && pad_steps == 0 &&
-            wheel_ticks == 0 && newly_pressed == 0 && button_bitmap == 0) {
-            /* Finger lifted with no inertia coasting: immediately flush any
-             * backlogged scroll events sitting in Rockbox's button_queue so
-             * scrolling stops dead on lift-off. */
+        if (pad_steps != 0 || wheel_ticks != 0) {
+            pad_still_ticks = 0;
+        } else if (pad_touched) {
+            if (pad_still_ticks < 10)
+                pad_still_ticks++;
+        } else {
+            pad_still_ticks = 0;
+        }
+        if (((was_pad_touched && !pad_touched) || (pad_touched && pad_still_ticks == 3)) &&
+            pad_steps == 0 && wheel_ticks == 0 &&
+            newly_pressed == 0 && button_bitmap == 0) {
+            /* Finger lifted or stopped moving on the pad (with no inertia coasting):
+             * immediately flush any backlogged scroll events sitting in Rockbox's
+             * button_queue so scrolling stops dead. */
             button_clear_queue();
         }
         was_pad_touched = pad_touched;

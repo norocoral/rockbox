@@ -300,7 +300,17 @@ target/hosted/anbernic/button-rgnano.c
 target/hosted/anbernic/powermgmt-rgnano.c
 #endif /* RG_NANO */
 
-#if defined(INNIOASIS_Y1) && !defined(SIMULATOR)
+#if defined(INNIOASIS_Y2_REBORN) && !defined(SIMULATOR)
+target/hosted/innioasis/y2/liby2-rockbox.c
+target/hosted/innioasis/y2/button-y2.c
+target/hosted/innioasis/y2/debug-y2.c
+target/hosted/innioasis/y2/usb-y2.c
+target/hosted/innioasis/y2/lcd-y2.c
+target/hosted/innioasis/y2/cpufreq-y2.c
+target/hosted/innioasis/y2/bt-y2.c
+target/hosted/innioasis/y2/pcm-y2.c
+asm/lcd-as-memframe.c
+#elif defined(INNIOASIS_Y1) && !defined(SIMULATOR)
 target/hosted/innioasis/y1/liby1-rockbox.c
 target/hosted/button-devinput.c
 target/hosted/innioasis/y1/button-y1.c

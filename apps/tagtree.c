@@ -27,7 +27,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#ifdef INNIOASIS_Y1
+#if defined(INNIOASIS_Y1) || defined(INNIOASIS_Y2_REBORN)
 #include <time.h>
 #include "liby1.h"
 #endif

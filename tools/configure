@@ -686,6 +686,11 @@ y1linuxcc () {
  app_type="y1"
 }
 
+y2linuxcc () {
+ armcortexa7linuxcc
+ app_type="y2"
+}
+
 androidcc () {
     if [ -z "$ANDROID_SDK_PATH" ]; then
         echo "ERROR: You need the Android SDK installed and have the ANDROID_SDK_PATH"
@@ -1798,6 +1803,7 @@ cat <<EOF
  270) Echo R1 (WIP)
                            ==Innioasis==
                            310) Innioasis Y1 (Linux)
+                           311) Innioasis Y2 (Reborn)
 
 EOF
 
@@ -4344,6 +4350,28 @@ fi
     t_cpu="hosted"
     t_manufacturer="innioasis"
     t_model="y1"
+    sysfont="16-Terminus"
+    ;;
+
+    311|innioasisy2-reborn|innioasisy2)
+    target_id=126
+    application="yes"
+    modelname="innioasisy2-reborn"
+    app_type="y2"
+    target="INNIOASIS_Y2_REBORN"
+    memory=64
+    tool="cp "
+    boottool="cp "
+    bmp2rb_mono="$rootdir/tools/bmp2rb -f 0"
+    bmp2rb_native="$rootdir/tools/bmp2rb -f 4"
+    output="rockbox"
+    bootoutput="rockbox"
+    appextra=""
+    plugins="yes"
+    y2linuxcc
+    t_cpu="hosted"
+    t_manufacturer="innioasis"
+    t_model="y2"
     sysfont="16-Terminus"
     ;;
 

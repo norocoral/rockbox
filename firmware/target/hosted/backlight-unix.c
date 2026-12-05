@@ -178,11 +178,18 @@ void backlight_hw_on(void)
 #ifndef HAVE_LCD_ENABLE
         lcd_update();
 #endif
-        int target_br = y1_get_effective_brightness();
-        int hw_val = (target_br * 255) / 100;
-        if (hw_val < 8)
-            hw_val = 8;
-        write_bl_hw(hw_val);
+#ifdef HAVE_BACKLIGHT_FADING_BOOL_SETTING
+        if (global_settings.backlight_fade_in) {
+            write_bl_hw(0);
+        } else
+#endif
+        {
+            int target_br = y1_get_effective_brightness();
+            int hw_val = (target_br * 255) / 100;
+            if (hw_val < 8)
+                hw_val = 8;
+            write_bl_hw(hw_val);
+        }
 #endif
     } else {
 #ifdef HAVE_LCD_ENABLE

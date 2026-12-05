@@ -600,6 +600,8 @@ Lyre prototype 1 */
 #include "config/hidizsap80max.h"
 #elif defined(SONY_PSP)
 #include "config/sonypsp.h"
+#elif defined(INNIOASIS_Y2_REBORN)
+#include "config/innioasisy2-reborn.h"
 #elif defined(INNIOASIS_Y1)
 #include "config/innioasisy1.h"
 #else

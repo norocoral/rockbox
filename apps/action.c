@@ -1206,6 +1206,11 @@ static inline int do_backlight(action_last_t *last, action_cur_t *cur, int actio
        cur->context == CONTEXT_MAINMENU))
     {
         filtered = is_action_filtered(action, last->backlight_mask, cur->context);
+#if defined(INNIOASIS_Y1)
+        if (!filtered && cur->button == BUTTON_PLAY &&
+            has_flag(last->backlight_mask, SEL_ACTION_PLAY))
+            filtered = true;
+#endif
         bl_activate = !is_action_discarded(cur, filtered, &last->bl_filter_tick);
     }
     else /* standard backlight behaviour */

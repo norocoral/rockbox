@@ -173,6 +173,10 @@ else # core
     include $(ROOTDIR)/firmware/target/hosted/innioasis/y1/y1.make
   endif
 
+  ifneq (,$(findstring y2,$(APP_TYPE)))
+    include $(ROOTDIR)/firmware/target/hosted/innioasis/y2/y2.make
+  endif
+
   ifneq (,$(findstring android_ndk, $(APP_TYPE)))
     include $(ROOTDIR)/firmware/target/hosted/ibasso/android_ndk.make
   else

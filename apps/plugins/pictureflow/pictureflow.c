@@ -5019,8 +5019,11 @@ static bool scroll_abc_get_initial(int idx, ucschar_t *folded, char *initial)
 
 static bool scroll_abc_overlay_active(void)
 {
-    return scroll_abc_overlay_visible &&
-           TIME_BEFORE(*rb->current_tick,
+    if (!scroll_abc_overlay_visible)
+        return false;
+    if (rb->y1_wheel_pads_is_enabled() && rb->y1_wheel_pads_read_mask() > 0)
+        scroll_abc_overlay_tick = *rb->current_tick;
+    return TIME_BEFORE(*rb->current_tick,
                        scroll_abc_overlay_tick + PF_ABC_OVERLAY_TICKS);
 }
 
@@ -5660,6 +5663,9 @@ static int pictureflow_main(void)
         {
             scroll_abc_last_wheel_tick = 0;
             scroll_abc_fast_streak = 0;
+            if (button == PF_BACK || button == PF_SELECT || button == PF_MENU ||
+                button == PF_QUIT || button == PF_WPS)
+                scroll_abc_overlay_visible = false;
             if (!scroll_abc_overlay_active())
                 scroll_y1_abc_div = 0;
         }
