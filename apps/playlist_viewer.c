@@ -1573,15 +1573,19 @@ restart:
             if (ctx.has_file_pl && sel == ctx.ipod_count)
                 continue;
 
+            int n = y1_ipod_native_playlist_track_count(sel);
+            bool playing = (audio_status() & AUDIO_STATUS_PLAY) != 0;
+
             MENUITEM_STRINGLIST(ipod_pl_ctx_menu, ID2P(LANG_PLAYLIST),
                                 NULL,
                                 ID2P(LANG_PLAY),
-                                ID2P(LANG_SHUFFLE),
-                                ID2P(LANG_VIEW));
+                                ID2P(LANG_PLAY_SHUFFLED),
+                                ID2P(LANG_PLAYING_NEXT),
+                                ID2P(LANG_VIEW),
+                                ID2P(LANG_PROPERTIES));
             int choice = do_menu(&ipod_pl_ctx_menu, NULL, NULL, false);
             if (choice == 0 || choice == 1)
             {
-                int n = y1_ipod_native_playlist_track_count(sel);
                 if (n > 0 && warn_on_pl_erase())
                 {
                     playlist_create(NULL, NULL);
@@ -1602,7 +1606,78 @@ restart:
             }
             else if (choice == 2)
             {
+                int sub = -1;
+                if (playing)
+                {
+                    MENUITEM_STRINGLIST(ipod_pl_next_menu, ID2P(LANG_PLAYING_NEXT),
+                                        NULL,
+                                        ID2P(LANG_PLAY_NEXT),
+                                        ID2P(LANG_ADD),
+                                        ID2P(LANG_PLAY_LAST),
+                                        ID2P(LANG_ADD_SHUFFLED),
+                                        ID2P(LANG_PLAY_LAST_SHUFFLED),
+                                        ID2P(LANG_QUEUE_FIRST),
+                                        ID2P(LANG_QUEUE),
+                                        ID2P(LANG_QUEUE_LAST),
+                                        ID2P(LANG_QUEUE_SHUFFLED),
+                                        ID2P(LANG_QUEUE_LAST_SHUFFLED));
+                    sub = do_menu(&ipod_pl_next_menu, NULL, NULL, false);
+                }
+                else
+                {
+                    MENUITEM_STRINGLIST(ipod_pl_next_menu_stopped, ID2P(LANG_PLAYING_NEXT),
+                                        NULL,
+                                        ID2P(LANG_PLAY_NEXT),
+                                        ID2P(LANG_ADD),
+                                        ID2P(LANG_PLAY_LAST),
+                                        ID2P(LANG_ADD_SHUFFLED),
+                                        ID2P(LANG_PLAY_LAST_SHUFFLED));
+                    sub = do_menu(&ipod_pl_next_menu_stopped, NULL, NULL, false);
+                }
+                if (sub >= 0 && n > 0)
+                {
+                    static const int pos_map[5] = {
+                        PLAYLIST_INSERT_FIRST,
+                        PLAYLIST_INSERT,
+                        PLAYLIST_INSERT_LAST,
+                        PLAYLIST_INSERT_SHUFFLED,
+                        PLAYLIST_INSERT_LAST_SHUFFLED
+                    };
+                    bool queue = (sub >= 5);
+                    int pos = pos_map[sub % 5];
+                    if (pos == PLAYLIST_INSERT_FIRST)
+                    {
+                        for (int i = n - 1; i >= 0; i--)
+                        {
+                            const char *p = y1_ipod_native_playlist_track_path(sel, i);
+                            if (p && p[0])
+                                playlist_insert_track(NULL, p, pos, queue, false);
+                        }
+                    }
+                    else
+                    {
+                        for (int i = 0; i < n; i++)
+                        {
+                            const char *p = y1_ipod_native_playlist_track_path(sel, i);
+                            if (p && p[0])
+                                playlist_insert_track(NULL, p, pos, queue, false);
+                        }
+                    }
+                    splashf(HZ, "%s (%d)", y1_ipod_native_playlist_name(sel), n);
+                }
+                goto restart;
+            }
+            else if (choice == 3)
+            {
                 action = ACTION_STD_OK;
+            }
+            else if (choice == 4)
+            {
+                const char *pl_name = y1_ipod_native_playlist_name(sel);
+                splashf(HZ * 2, "%s\n%d %s",
+                        pl_name ? pl_name : (const char *)str(LANG_PLAYLIST),
+                        n, (const char *)str(LANG_TRACKS));
+                goto restart;
             }
             else
             {
