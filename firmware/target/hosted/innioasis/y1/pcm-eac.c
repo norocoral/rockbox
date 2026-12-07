@@ -65,6 +65,12 @@ static int pending_vol_l = 0;
 static int pending_vol_r = 0;
 
 static void sink_set_freq(uint16_t freq);
+static inline bool y1_bt_tx_routed(void)
+{
+    return (y1_bt_is_connected() && !y1_bt_is_receiver_mode()) ||
+           y1_bt_a2dp_is_streaming();
+}
+
 static void y1_audio_set_output_enabled(bool enable);
 static int vol_cb_to_hp_idx(int vol_cb);
 static int vol_cb_to_sw_remainder(int vol_cb, int hp_idx);
@@ -482,28 +488,40 @@ static void *pcm_worker(void *arg)
 
         if (pcm_data && pcm_size > 0 && dma_stopped == 0 && !pcm_thread_exit)
         {
-            bool bt_active = y1_bt_a2dp_is_streaming();
-            if (!bt_active && (!audio_output_enabled || !y1_audio_is_open()))
+            bool bt_routed = y1_bt_tx_routed();
+            if (bt_routed) {
+                if (audio_output_enabled || y1_audio_is_open())
+                    y1_audio_set_output_enabled(false);
+            } else if (!audio_output_enabled || !y1_audio_is_open()) {
                 y1_audio_set_output_enabled(true);
+            }
         }
 
-        if ((y1_audio_is_open() || y1_bt_a2dp_is_streaming()) && pcm_data && pcm_size > 0)
+        if ((y1_audio_is_open() || y1_bt_tx_routed()) && pcm_data && pcm_size > 0)
         {
             const char *buf = (const char *)pcm_data;
             size_t remaining = pcm_size;
 
             while (remaining > 0 && dma_stopped == 0 && dma_locked == 0 && !pcm_thread_exit)
             {
+                bool bt_routed = y1_bt_tx_routed();
                 bool bt_active = y1_bt_a2dp_is_streaming();
+                if (bt_routed) {
+                    if (audio_output_enabled || y1_audio_is_open())
+                        y1_audio_set_output_enabled(false);
+                    if (!bt_active) {
+                        bt_pace_us = 0;
+                        usleep(10000);
+                        continue;
+                    }
+                } else if ((!audio_output_enabled || !y1_audio_is_open()) && dma_stopped == 0) {
+                    y1_audio_set_output_enabled(true);
+                }
+
                 size_t max_chunk = bt_active ? 8192 : 32768;
                 size_t chunk = remaining > max_chunk ? max_chunk : (remaining & ~3);
                 if (chunk == 0)
                     break;
-
-                if (bt_active && audio_output_enabled)
-                    y1_audio_set_output_enabled(false);
-                else if (!bt_active && (!audio_output_enabled || !y1_audio_is_open()) && dma_stopped == 0)
-                    y1_audio_set_output_enabled(true);
 
                 ssize_t written;
                 if (bt_active) {
@@ -676,7 +694,7 @@ static void sink_dma_start(const void *addr, size_t size)
     pthread_mutex_unlock(&pcm_mtx);
 
     y1_audio_wake_lock(true);
-    y1_audio_set_output_enabled(!y1_bt_a2dp_is_streaming());
+    y1_audio_set_output_enabled(!y1_bt_tx_routed());
     if (y1_audio_is_open() && audio_output_enabled)
     {
         sink_set_freq((uint16_t)current_sampr);

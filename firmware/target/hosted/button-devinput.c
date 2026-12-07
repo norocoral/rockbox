@@ -648,7 +648,7 @@ int button_read_device(BDATA)
         int pad_steps = 0;
         if (y1_wheel_pads_poll_delta(&pad_steps, 16) && pad_steps != 0)
             wheel_ticks += pad_steps;
-        bool pad_touched = (y1_wheel_pads_read_mask() > 0);
+        bool pad_touched = y1_wheel_pads_is_touched();
         if (pad_steps != 0 || wheel_ticks != 0) {
             pad_still_ticks = 0;
         } else if (pad_touched) {

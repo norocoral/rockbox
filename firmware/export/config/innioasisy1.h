@@ -89,7 +89,7 @@
 #define BATTERY_CAPACITY_MIN     800
 #define BATTERY_CAPACITY_MAX     2000
 #define BATTERY_CAPACITY_INC     50
-#define CURRENT_NORMAL           65   /* ~19h screen-off playback from 1250 mAh */
+#define CURRENT_NORMAL           48   /* ~26h screen-off playback from 1250 mAh (measured ~47 mA) */
 #define CURRENT_BACKLIGHT        140  /* additional draw with LCD backlight on */
 #define CURRENT_MAX_CHG          500
 
