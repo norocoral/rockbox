@@ -88,13 +88,17 @@ static char* skin_buffer;
 static void skin_fix_korean_ampm_str(char *s)
 {
     if (!s || !*s) return;
-    static const char *const markers[2] = { " \xec\x98\xa4\xec\xa0\x84", " \xec\x98\xa4\xed\x9b\x84" }; /* " 오전", " 오후" */
+    static const char *const markers[2] = { "\xec\x98\xa4\xec\xa0\x84", "\xec\x98\xa4\xed\x9b\x84" }; /* "오전", "오후" */
     for (int m = 0; m < 2; m++) {
+        const char *ampm = markers[m];
+        size_t alen = 6; /* 2 Hangul syllables = 6 UTF-8 bytes */
         char *p = s;
-        while ((p = strstr(p, markers[m])) != NULL) {
-            size_t mlen = strlen(markers[m]); /* 7 bytes: ' ' + 6-byte Korean */
+        while ((p = strstr(p, ampm)) != NULL) {
+            char *t_end = p;
+            if (t_end > s && t_end[-1] == ' ')
+                t_end--;
             /* Walk backwards over time digits and ':' (e.g. "12:34" or " 3:05") */
-            char *t = p;
+            char *t = t_end;
             int colons = 0, digits = 0;
             while (t > s && ((t[-1] >= '0' && t[-1] <= '9') || t[-1] == ':')) {
                 if (t[-1] == ':') colons++;
@@ -104,26 +108,25 @@ static void skin_fix_korean_ampm_str(char *s)
             if (colons >= 1 && digits >= 3) {
                 /* Include optional leading space from %cl blank-padding */
                 char *t_start = (t > s && t[-1] == ' ') ? (t - 1) : t;
-                size_t tlen = (size_t)(p - t);
+                size_t tlen = (size_t)(t_end - t);
+                bool had_space = (t_end < p);
                 char tmp[64];
                 if (tlen < sizeof(tmp)) {
-                    /* Rearrange "<t_start..p>< ' ' + ampm >" -> "<ampm> <time>" */
-                    const char *ampm = p + 1; /* skip leading space, 6 bytes */
-                    size_t alen = mlen - 1;
+                    /* Rearrange "<t_start..p+alen>" -> "<ampm>[ ]<time>" without overlap */
+                    char *tail = p + alen;
+                    size_t tail_len = strlen(tail) + 1;
+                    size_t sep = had_space ? 1 : 0;
                     memcpy(tmp, t, tlen);
-                    size_t lead = (size_t)(t - t_start);
-                    if (lead > 0) {
-                        /* Shift remainder left by 1 if there was a %cl padding space */
-                        memmove(t_start + alen + 1 + tlen, p + mlen, strlen(p + mlen) + 1);
-                    }
+                    memmove(t_start + alen + sep + tlen, tail, tail_len);
                     memcpy(t_start, ampm, alen);
-                    t_start[alen] = ' ';
-                    memcpy(t_start + alen + 1, tmp, tlen);
-                    p = t_start + alen + 1 + tlen;
+                    if (sep)
+                        t_start[alen] = ' ';
+                    memcpy(t_start + alen + sep, tmp, tlen);
+                    p = t_start + alen + sep + tlen;
                     continue;
                 }
             }
-            p += mlen;
+            p += alen;
         }
     }
 }

@@ -266,6 +266,42 @@ static int timestretch_callback(int action,
 #ifdef AUDIOHW_HAVE_EQ
 #endif /* AUDIOHW_HAVE_EQ */
 
+#ifdef INNIOASIS_Y1
+#include "liby1.h"
+static int y1_transparency_menu_cb(int action,
+                                   const struct menu_item_ex *this_item,
+                                   struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_EXIT_AFTER_THIS_MENUITEM)
+    {
+        if (!y1_audio_set_transparency(global_settings.y1_transparency_mode,
+                                       global_settings.y1_transparency_vol))
+        {
+            global_settings.y1_transparency_mode = false;
+        }
+    }
+    return action;
+}
+
+static int y1_transparency_vol_cb(int action,
+                                  const struct menu_item_ex *this_item,
+                                  struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
+    if (action == ACTION_EXIT_AFTER_THIS_MENUITEM)
+    {
+        y1_audio_set_transparency_volume(global_settings.y1_transparency_vol);
+    }
+    return action;
+}
+
+MENUITEM_SETTING(y1_transparency_mode_item, &global_settings.y1_transparency_mode, y1_transparency_menu_cb);
+MENUITEM_SETTING(y1_transparency_vol_item, &global_settings.y1_transparency_vol, y1_transparency_vol_cb);
+#endif
+
 MAKE_MENU(sound_settings, ID2P(LANG_SOUND_SETTINGS), NULL, Icon_Audio,
           &volume
           ,&volume_limit
@@ -304,6 +340,8 @@ MAKE_MENU(sound_settings, ID2P(LANG_SOUND_SETTINGS), NULL, Icon_Audio,
 #endif
           ,&compressor_menu
 #ifdef INNIOASIS_Y1
+          ,&y1_transparency_mode_item
+          ,&y1_transparency_vol_item
           ,&output_profiles_menu
 #endif
 #ifdef HAVE_SPEAKER

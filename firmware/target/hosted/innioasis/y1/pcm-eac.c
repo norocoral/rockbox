@@ -306,6 +306,16 @@ void audiohw_set_volume(int vol_l, int vol_r)
 
     pcm_set_master_volume(sw_l, sw_r);
     y1_audio_set_hp_analog_gain(idx_l, idx_r);
+
+    /* Apply hardware FM volume (MT6572 AFE_GAIN2 fine dB + MT6627 FM_IOCTL_SETVOL) */
+    int fm_vol_cb = (vol_l + vol_r) / 2;
+    y1_audio_set_fm_volume_cb(fm_vol_cb);
+    if (y1_fm_is_powered()) {
+        int fm_step = (fm_vol_cb <= -740) ? 0 : (((fm_vol_cb + 740) * 15) / 800);
+        if (fm_step < 0) fm_step = 0;
+        if (fm_step > 15) fm_step = 15;
+        y1_fm_set_volume(fm_step);
+    }
 }
 
 static pthread_t pcm_thread;
@@ -317,8 +327,15 @@ static volatile bool idle_sleep_pending = false;
 
 bool y1_audio_suspend_if_idle(void)
 {
+#ifdef HAVE_TAGCACHE
+    extern bool y1_tagcache_is_busy(void);
+    if (y1_tagcache_is_busy())
+        return false;
+#endif
     pthread_mutex_lock(&pcm_mtx);
-    bool idle = (dma_stopped == 1) && !y1_audio_receiver_is_active();
+    bool idle = (dma_stopped == 1) && !y1_audio_receiver_is_active() &&
+                !y1_fm_is_powered() && !y1_audio_get_transparency() &&
+                !y1_audio_rec_is_active();
     if (!idle) {
         /* Rockbox pcm_mixer drains up to 3s of silence after pause before
          * calling sink_dma_stop(); defer mem suspend until pcm_worker closes
@@ -358,7 +375,9 @@ static void *pcm_worker(void *arg)
                 ts.tv_sec += y1_display_is_early_suspended() ? 2 : 30;
                 int rc = pthread_cond_timedwait(&pcm_cond, &pcm_mtx, &ts);
                 if (rc == ETIMEDOUT && dma_stopped == 1 &&
-                    !y1_audio_receiver_is_active())
+                    !y1_audio_receiver_is_active() &&
+                    !y1_fm_is_powered() && !y1_audio_get_transparency() &&
+                    !y1_audio_rec_is_active())
                 {
                     bool need_close = audio_output_enabled;
                     pthread_mutex_unlock(&pcm_mtx);
@@ -366,9 +385,16 @@ static void *pcm_worker(void *arg)
                         y1_audio_set_output_enabled(false);
                     y1_audio_set_deep_idle(true);
                     bool did_sleep = false;
+#ifdef HAVE_TAGCACHE
+                    extern bool y1_tagcache_is_busy(void);
+#endif
                     if (!y1_display_is_early_suspended() ||
                         y1_usb_is_storage_attached() ||
-                        y1_bt_is_receiver_mode())
+                        y1_bt_is_receiver_mode()
+#ifdef HAVE_TAGCACHE
+                        || y1_tagcache_is_busy()
+#endif
+                        )
                     {
                         did_sleep = true; /* nothing left to pend */
                     }
@@ -490,6 +516,8 @@ static void *pcm_worker(void *arg)
         {
             bool bt_routed = y1_bt_tx_routed();
             if (bt_routed) {
+                if (y1_audio_get_transparency())
+                    y1_audio_set_transparency(false, 0);
                 if (audio_output_enabled || y1_audio_is_open())
                     y1_audio_set_output_enabled(false);
             } else if (!audio_output_enabled || !y1_audio_is_open()) {
@@ -832,9 +860,9 @@ static void *rec_worker(void *arg)
 
             if (bytes_read <= 0)
             {
-                memset(buf, 0, chunk);
-                usleep(20000);
-                bytes_read = (ssize_t)chunk;
+                /* Avoid injecting zero-filled dropouts on brief poll/EAGAIN jitter */
+                usleep(2000);
+                continue;
             }
             else if ((size_t)bytes_read > chunk)
             {
@@ -905,6 +933,9 @@ void pcm_rec_dma_close(void)
 
 void pcm_rec_dma_start(void *start, size_t size)
 {
+    if (active_mic_source != Y1_MIC_BLUETOOTH && !y1_audio_rec_is_active())
+        audiohw_enable_recording(true);
+
     pthread_mutex_lock(&rec_mtx);
     rec_pcm_data = start;
     rec_pcm_size = size;
@@ -935,10 +966,18 @@ const void *pcm_rec_dma_get_peak_buffer(void)
 
 void audiohw_enable_recording(bool source_mic)
 {
+    unsigned long rec_rate = 48000;
+    if (global_settings.rec_frequency >= 0 &&
+        global_settings.rec_frequency < REC_NUM_FREQ) {
+        unsigned long cfg_sr = rec_freq_sampr[global_settings.rec_frequency];
+        if (cfg_sr == 8000 || cfg_sr == 16000 || cfg_sr == 32000 || cfg_sr == 48000)
+            rec_rate = cfg_sr;
+    }
+
     if (!source_mic)
     {
         active_mic_source = -1;
-        y1_audio_rec_start(Y1_REC_SOURCE_LINE_FM, 48000);
+        y1_audio_rec_start(Y1_REC_SOURCE_LINE_FM, 44100);
         y1_log("[pcm-eac] FM Radio / Line recording hardware path enabled\n");
         return;
     }
@@ -954,12 +993,13 @@ void audiohw_enable_recording(bool source_mic)
     }
 
     if (active_mic_source == Y1_MIC_HEADPHONE) {
-        y1_audio_rec_start(Y1_REC_SOURCE_HEADPHONE_MIC, 48000);
-        y1_log("[pcm-eac] Wired Headphone Mic (ACC_MIC) selected\n");
+        y1_audio_rec_start(Y1_REC_SOURCE_HEADPHONE_MIC, rec_rate);
+        y1_logf("[pcm-eac] Wired Headphone Mic (ACC_MIC) selected (%lu Hz)\n", rec_rate);
     } else {
-        y1_audio_rec_start(Y1_REC_SOURCE_INTERNAL_MIC, 48000);
-        y1_log("[pcm-eac] Built-in Internal Mic (MIC_P1) selected\n");
+        y1_audio_rec_start(Y1_REC_SOURCE_INTERNAL_MIC, rec_rate);
+        y1_logf("[pcm-eac] Built-in Internal Mic (MIC_P1) selected (%lu Hz)\n", rec_rate);
     }
+    y1_audio_set_recording_pga_db(rec_mic_gain_db);
 }
 
 void audiohw_disable_recording(void)
@@ -987,6 +1027,12 @@ void audiohw_set_monitor(bool enable)
 }
 
 #endif /* HAVE_RECORDING */
+
+void y1_transparency_apply_enabled(bool enable)
+{
+    if (!y1_audio_set_transparency(enable, global_settings.y1_transparency_vol))
+        global_settings.y1_transparency_mode = false;
+}
 
 struct pcm_sink builtin_pcm_sink = {
     .caps = {

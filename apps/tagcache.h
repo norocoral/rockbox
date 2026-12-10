@@ -218,5 +218,8 @@ void tagcache_stop_scan(void);
 bool tagcache_update(void);
 bool tagcache_rebuild(void);
 int tagcache_get_max_commit_step(void);
+#ifdef INNIOASIS_Y1
+bool y1_tagcache_is_busy(void);
+#endif
 #endif
 #endif

@@ -19647,3 +19647,32 @@
     *: "Sleep Backlight Off Rules"
   </voice>
 </phrase>
+
+<phrase>
+  id: LANG_Y1_TRANSPARENCY_MODE
+  desc: Wired earphone transparency mode toggle
+  user: core
+  <source>
+    *: "Transparency Mode"
+  </source>
+  <dest>
+    *: "Transparency Mode"
+  </dest>
+  <voice>
+    *: "Transparency Mode"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_TRANSPARENCY_VOL
+  desc: Wired earphone transparency volume setting
+  user: core
+  <source>
+    *: "Transparency Volume"
+  </source>
+  <dest>
+    *: "Transparency Volume"
+  </dest>
+  <voice>
+    *: "Transparency Volume"
+  </voice>
+</phrase>

@@ -154,6 +154,14 @@ void audio_set_input_source(int source, unsigned flags)
     else
         radio_start();
 #endif
+#if defined(INNIOASIS_Y1) && defined(HAVE_RECORDING)
+    if (source == AUDIO_SRC_MIC)
+        audiohw_enable_recording(true);
+    else if (source == AUDIO_SRC_FMRADIO && (flags & SRCF_RECORDING))
+        audiohw_enable_recording(false);
+    else if (source == AUDIO_SRC_PLAYBACK)
+        audiohw_disable_recording();
+#endif
 } /* audio_set_input_source */
 
 #ifdef HAVE_SPDIF_IN

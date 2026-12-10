@@ -19591,3 +19591,32 @@
     *: "절전 대기 백라이트 조건"
   </voice>
 </phrase>
+
+<phrase>
+  id: LANG_Y1_TRANSPARENCY_MODE
+  desc: Wired earphone transparency mode toggle
+  user: core
+  <source>
+    *: "Transparency Mode"
+  </source>
+  <dest>
+    *: "주변음 허용 모드"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_Y1_TRANSPARENCY_VOL
+  desc: Wired earphone transparency volume setting
+  user: core
+  <source>
+    *: "Transparency Volume"
+  </source>
+  <dest>
+    *: "주변음 볼륨"
+  </dest>
+  <voice>
+    *: ""
+  </voice>
+</phrase>

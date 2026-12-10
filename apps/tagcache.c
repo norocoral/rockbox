@@ -179,7 +179,12 @@ static void db_log(const char *prefix, const char *msg);
 #ifndef __PCTOOL__
 /* Tag Cache thread. */
 static struct event_queue tagcache_queue SHAREDBSS_ATTR;
+#ifdef INNIOASIS_Y1
+static long tagcache_stack[(DEFAULT_STACK_SIZE + 0x20000)/sizeof(long)];
+static volatile int y1_tagcache_busy_depth = 0;
+#else
 static long tagcache_stack[(DEFAULT_STACK_SIZE + 0x4000)/sizeof(long)];
+#endif
 static const char tagcache_thread_name[] = "tagcache";
 #endif
 
@@ -195,7 +200,9 @@ static size_t tempbuf_size; /* Buffer size (TEMPBUF_SIZE). */
 static long tempbuf_left; /* Buffer space left. */
 static long tempbuf_pos;
 #ifndef __PCTOOL__
+#ifndef INNIOASIS_Y1
 static int tempbuf_handle;
+#endif
 #endif
 
 #define SORTED_TAGS_COUNT 9
@@ -779,24 +786,45 @@ static bool do_timed_yield(void)
 static void allocate_tempbuf(void)
 {
     /* Yeah, malloc would be really nice now :) */
-    size_t size;
+    if (tempbuf != NULL && tempbuf_size > 0)
+        return;
+
     tempbuf_size = 0;
 
-#ifdef __PCTOOL__
-    size = 32*1024*1024;
+#if defined(__PCTOOL__)
+    size_t size = 32*1024*1024;
     tempbuf = malloc(size);
     if (tempbuf)
         tempbuf_size = size;
-#else /* !__PCTOOL__ */
+#elif defined(INNIOASIS_Y1)
+    /* On Y1 (Linux with 512 MB RAM), allocate tempbuf from the OS heap so we
+     * never lock Rockbox's buflib heap or steal tcramcache during commit. */
+    static const size_t try_sizes[] = {
+        16 * 1024 * 1024,
+         8 * 1024 * 1024,
+         4 * 1024 * 1024,
+    };
+    tempbuf = NULL;
+    for (unsigned i = 0; i < sizeof(try_sizes) / sizeof(try_sizes[0]); i++)
+    {
+        tempbuf = malloc(try_sizes[i]);
+        if (tempbuf)
+        {
+            tempbuf_size = try_sizes[i];
+            break;
+        }
+    }
+#else /* !__PCTOOL__ && !INNIOASIS_Y1 */
     /* Need to pass dummy ops to prevent the buffer being moved
      * out from under us, since we yield during the tagcache commit. */
+    size_t size;
     tempbuf_handle = core_alloc_maximum(&size, &buflib_ops_locked);
     if (tempbuf_handle > 0)
     {
         tempbuf = core_get_data(tempbuf_handle);
         tempbuf_size = size;
     }
-#endif /* __PCTOOL__ */
+#endif /* __PCTOOL__ / INNIOASIS_Y1 */
 
 }
 
@@ -805,7 +833,7 @@ static void free_tempbuf(void)
     if (tempbuf_size == 0)
         return ;
 
-#ifdef __PCTOOL__
+#if defined(__PCTOOL__) || defined(INNIOASIS_Y1)
     free(tempbuf);
 #else
     tempbuf_handle = core_free(tempbuf_handle);
@@ -813,6 +841,13 @@ static void free_tempbuf(void)
     tempbuf = NULL;
     tempbuf_size = 0;
 }
+
+#if defined(INNIOASIS_Y1) && !defined(__PCTOOL__)
+bool y1_tagcache_is_busy(void)
+{
+    return y1_tagcache_busy_depth > 0 || tc_stat.commit_step > 0;
+}
+#endif
 
 #if defined(HAVE_TC_RAMCACHE) && defined(INNIOASIS_Y1)
 static long find_entry_ram_y1_ipod(const char *filename)
@@ -5166,6 +5201,20 @@ static bool check_dir(const char *dirname, int add_files)
         if (is_dotdir_name(entry->d_name))
             continue;
 
+        do_timed_yield();
+
+#ifdef INNIOASIS_Y1
+        if (strcasecmp(entry->d_name, ".system") == 0 ||
+            strcasecmp(entry->d_name, ".rockbox") == 0 ||
+            strcasecmp(entry->d_name, ".meui") == 0 ||
+            strcasecmp(entry->d_name, ".custom") == 0 ||
+            strcasecmp(entry->d_name, "System Volume Information") == 0 ||
+            strcasecmp(entry->d_name, ".Spotlight-V100") == 0 ||
+            strcasecmp(entry->d_name, ".Trashes") == 0 ||
+            strcasecmp(entry->d_name, "$RECYCLE.BIN") == 0)
+            continue;
+#endif
+
         struct dirinfo info = dir_get_info(dir, entry);
         size_t len = strlen(curpath);
         path_append(&curpath[len-1], PA_SEP_HARD, entry->d_name,
@@ -5367,14 +5416,14 @@ commit:
     }
 
     /* Commit changes to the database. */
-#ifdef __PCTOOL__
+#if defined(__PCTOOL__) || defined(INNIOASIS_Y1)
     allocate_tempbuf();
 #endif
     if (commit())
     {
         logf("tagcache built!");
     }
-#ifdef __PCTOOL__
+#if defined(__PCTOOL__) || defined(INNIOASIS_Y1)
     free_tempbuf();
 #endif
 
@@ -5544,9 +5593,15 @@ static void tagcache_thread(void)
                                     &message, NULL, NULL) == YESNO_YES)
 #endif
         {
+#ifdef INNIOASIS_Y1
+            __sync_add_and_fetch(&y1_tagcache_busy_depth, 1);
+#endif
             allocate_tempbuf();
             commit();
             free_tempbuf();
+#ifdef INNIOASIS_Y1
+            __sync_sub_and_fetch(&y1_tagcache_busy_depth, 1);
+#endif
         }
     }
 
@@ -5600,24 +5655,31 @@ static void tagcache_thread(void)
 
             case Q_REBUILD:
 #ifdef INNIOASIS_Y1
+                __sync_add_and_fetch(&y1_tagcache_busy_depth, 1);
                 if (y1_usb_get_ipod_mode())
                 {
                     y1_ipod_native_invalidate();
                     load_native_ipod_ramcache();
+                    __sync_sub_and_fetch(&y1_tagcache_busy_depth, 1);
                     break;
                 }
 #endif
                 remove_files();
                 remove_db_file(TAGCACHE_FILE_TEMP);
                 tagcache_build();
+#ifdef INNIOASIS_Y1
+                __sync_sub_and_fetch(&y1_tagcache_busy_depth, 1);
+#endif
                 break;
 
             case Q_UPDATE:
 #ifdef INNIOASIS_Y1
+                __sync_add_and_fetch(&y1_tagcache_busy_depth, 1);
                 if (y1_usb_get_ipod_mode())
                 {
                     y1_ipod_native_invalidate();
                     load_native_ipod_ramcache();
+                    __sync_sub_and_fetch(&y1_tagcache_busy_depth, 1);
                     break;
                 }
 #endif
@@ -5626,6 +5688,9 @@ static void tagcache_thread(void)
                 load_ramcache();
 #endif
                 check_deleted_file_refs(true);
+#ifdef INNIOASIS_Y1
+                __sync_sub_and_fetch(&y1_tagcache_busy_depth, 1);
+#endif
                 break ;
 
             case Q_START_SCAN:
@@ -5642,6 +5707,9 @@ static void tagcache_thread(void)
                 if (check_done || !tc_stat.ready)
                     break ;
 
+#ifdef INNIOASIS_Y1
+                __sync_add_and_fetch(&y1_tagcache_busy_depth, 1);
+#endif
 #ifdef HAVE_TC_RAMCACHE
                 if (!tc_stat.ramcache && global_settings.tagcache_ram)
                 {
@@ -5666,6 +5734,9 @@ static void tagcache_thread(void)
                 logf("tagcache check done");
 
                 check_done = true;
+#ifdef INNIOASIS_Y1
+                __sync_sub_and_fetch(&y1_tagcache_busy_depth, 1);
+#endif
                 break ;
 
             case Q_STOP_SCAN:

@@ -33,8 +33,6 @@ int y1_tuner_set(int setting, int value)
     switch (setting)
     {
         case RADIO_SLEEP:
-            if (value == 0)
-                y1_bt_ensure_wmt_ready();
             return y1_fm_power(value == 0);
 
         case RADIO_FREQUENCY:

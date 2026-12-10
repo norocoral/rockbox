@@ -978,6 +978,8 @@ struct user_settings
     int mfb_triple_click;
     int mfb_hold_2s;
     int mfb_hold_5s;
+    bool y1_transparency_mode;
+    int y1_transparency_vol;
     bool bt_enabled;
     bool bt_receiver_auto_start;
     bool bt_receiver_auto_connect;

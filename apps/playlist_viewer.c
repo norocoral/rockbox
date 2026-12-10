@@ -1346,7 +1346,13 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
                 break;
             }
             case ACTION_STD_MENU:
+#ifdef INNIOASIS_Y1
+                /* On Y1, MENU is the Back button: return to the parent Playlists list
+                 * rather than jumping straight out to the Main Menu. */
+                ret = PLAYLIST_VIEWER_CANCEL;
+#else
                 ret = PLAYLIST_VIEWER_MAINMENU;
+#endif
                 goto exit;
 #ifdef HAVE_QUICKSCREEN
             case ACTION_STD_QUICKSCREEN:

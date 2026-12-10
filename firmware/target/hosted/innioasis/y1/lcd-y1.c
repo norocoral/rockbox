@@ -87,6 +87,13 @@ bool y1_playback_active(void)
          * freezes /dev/stpbt RX and cuts audio immediately. */
         return true;
     }
+#ifdef HAVE_TAGCACHE
+    {
+        extern bool y1_tagcache_is_busy(void);
+        if (y1_tagcache_is_busy())
+            return true;
+    }
+#endif
     return (stat & AUDIO_STATUS_PLAY) && !(stat & AUDIO_STATUS_PAUSE);
 }
 

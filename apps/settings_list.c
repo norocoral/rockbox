@@ -85,6 +85,8 @@
 #if defined(INNIOASIS_Y1)
 #include "cpufreq-y1.h"
 #include "bt-y1.h"
+#include "pcm-eac.h"
+#include "liby1.h"
 
 static void bt_receiver_full_volume_setting_changed(bool enabled)
 {
@@ -2807,7 +2809,7 @@ const struct settings_list settings[] = {
                  "",
                  NULL,
                  NULL),
-#define MFB_ACTION_STR_CFG "playpause,next,prev,volup,voldown,ffwd,rew,lock,mute,none"
+#define MFB_ACTION_STR_CFG "playpause,next,prev,volup,voldown,ffwd,rew,lock,mute,none,transparency"
 #define MFB_ACTION_CHOICES \
     (const unsigned char*)"Play / Pause", \
     (const unsigned char*)"Next Track", \
@@ -2818,7 +2820,8 @@ const struct settings_list settings[] = {
     (const unsigned char*)"Rewind (5s)", \
     (const unsigned char*)"Key Lock / HOLD", \
     (const unsigned char*)"Mute / Unmute", \
-    (const unsigned char*)"None"
+    (const unsigned char*)"None", \
+    (const unsigned char*)"Transparency Mode"
     CHOICE_SETTING(0,
                    mfb_single_click,
                    LANG_Y1_MFB_SINGLE_CLICK,
@@ -2826,7 +2829,7 @@ const struct settings_list settings[] = {
                    "mfb single click",
                    MFB_ACTION_STR_CFG,
                    NULL,
-                   10,
+                   11,
                    MFB_ACTION_CHOICES),
     CHOICE_SETTING(0,
                    mfb_double_click,
@@ -2835,7 +2838,7 @@ const struct settings_list settings[] = {
                    "mfb double click",
                    MFB_ACTION_STR_CFG,
                    NULL,
-                   10,
+                   11,
                    MFB_ACTION_CHOICES),
     CHOICE_SETTING(0,
                    mfb_triple_click,
@@ -2844,7 +2847,7 @@ const struct settings_list settings[] = {
                    "mfb triple click",
                    MFB_ACTION_STR_CFG,
                    NULL,
-                   10,
+                   11,
                    MFB_ACTION_CHOICES),
     CHOICE_SETTING(0,
                    mfb_hold_2s,
@@ -2853,7 +2856,7 @@ const struct settings_list settings[] = {
                    "mfb hold 2s",
                    MFB_ACTION_STR_CFG,
                    NULL,
-                   10,
+                   11,
                    MFB_ACTION_CHOICES),
     CHOICE_SETTING(0,
                    mfb_hold_5s,
@@ -2862,8 +2865,26 @@ const struct settings_list settings[] = {
                    "mfb hold 5s",
                    MFB_ACTION_STR_CFG,
                    NULL,
-                   10,
+                   11,
                    MFB_ACTION_CHOICES),
+    OFFON_SETTING(0,
+                  y1_transparency_mode,
+                  LANG_Y1_TRANSPARENCY_MODE,
+                  false,
+                  "transparency mode",
+                  y1_transparency_apply_enabled),
+    INT_SETTING(0,
+                y1_transparency_vol,
+                LANG_Y1_TRANSPARENCY_VOL,
+                50,
+                "transparency volume",
+                UNIT_PERCENT,
+                0,
+                100,
+                10,
+                NULL,
+                NULL,
+                y1_audio_set_transparency_volume),
     OFFON_SETTING(0,
                   bt_enabled,
                   LANG_Y1_BLUETOOTH,

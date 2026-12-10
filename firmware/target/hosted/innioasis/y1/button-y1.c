@@ -108,6 +108,17 @@ static inline int mfb_action_to_multimedia_btn(int action)
 
 static void y1_trigger_mfb_action(int action_setting)
 {
+#if defined(INNIOASIS_Y1)
+    if (action_setting == MFB_ACTION_TRANSPARENCY)
+    {
+        bool next = !y1_audio_get_transparency();
+        if (y1_audio_set_transparency(next, global_settings.y1_transparency_vol))
+            global_settings.y1_transparency_mode = next;
+        else
+            global_settings.y1_transparency_mode = false;
+        return;
+    }
+#endif
     int btn = mfb_action_to_multimedia_btn(action_setting);
     if (btn != 0)
     {

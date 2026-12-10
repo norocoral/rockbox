@@ -32,6 +32,9 @@
 #endif
 
 #include "config.h"
+#ifdef INNIOASIS_Y1
+#include "liby1.h"
+#endif
 
 void rtc_init(void)
 {
@@ -40,8 +43,14 @@ void rtc_init(void)
 
 int rtc_read_datetime(struct tm *tm)
 {
+#ifdef INNIOASIS_Y1
+    time_t now = (time_t)y1_rtc_get_time();
+    if (!localtime_r(&now, tm))
+        return -1;
+#else
     time_t now = time(NULL);
     *tm = *localtime(&now);
+#endif
 
     return 0;
 }
@@ -49,14 +58,21 @@ int rtc_read_datetime(struct tm *tm)
 int rtc_write_datetime(const struct tm *tm)
 {
 #if !defined(WIN32) && !defined(__APPLE__) && !defined(N3DS)
+    struct tm tm_copy = *tm;
+    tm_copy.tm_isdst = -1;
+    time_t new_t = mktime(&tm_copy);
+
+    if (new_t == (time_t)-1)
+        return -1;
+
+#ifdef INNIOASIS_Y1
+    return y1_rtc_set_time((int64_t)new_t) ? 0 : -1;
+#else
     struct timeval tv;
     struct tm *tm_time;
 
-    tv.tv_sec = mktime((struct tm *)tm);
+    tv.tv_sec = new_t;
     tv.tv_usec = 0;
-
-    if ((int)tv.tv_sec == -1)
-        return -1;
 
     /* set system clock */
     settimeofday(&tv, NULL);
@@ -67,10 +83,12 @@ int rtc_write_datetime(const struct tm *tm)
 
     /* Try to write the HW RTC, if present. */
     int rtc = open("/dev/rtc0", O_WRONLY | O_CLOEXEC);
-    if (rtc > 0) {
-        ioctl(rtc, RTC_SET_TIME, (struct rtc_time *)tm_time);
+    if (rtc >= 0) {
+        if (tm_time)
+            ioctl(rtc, RTC_SET_TIME, (struct rtc_time *)tm_time);
         close(rtc);
     }
+#endif
 #else
     (void)(*tm);
 #endif
