@@ -491,6 +491,10 @@ static void init(void)
     prng_init();
 
     storage_init();
+#if defined(INNIOASIS_Y1)
+    extern void y1_rockbox_apply_ftu_setup(void);
+    y1_rockbox_apply_ftu_setup();
+#endif
     settings_reset();
     settings_load();
 #if defined(INNIOASIS_Y1)
