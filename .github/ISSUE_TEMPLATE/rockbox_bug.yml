@@ -1,6 +1,5 @@
 name: "Rockbox Bug issue"
 description: Bug in Rockbox
-title: ""
 labels: ["bug"]
 body:
   - type: input
