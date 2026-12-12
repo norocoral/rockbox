@@ -147,7 +147,7 @@ bool get_ogg_metadata(int fd, struct mp3entry* id3)
      */
 
     /* A page is always < 64 kB */
-    if (lseek(fd, -(MIN(64 * 1024, id3->filesize)), SEEK_END) < 0)
+    if (lseek(fd, -(off_t)(MIN(64 * 1024, id3->filesize)), SEEK_END) < 0)
     {
         return false;
     }
