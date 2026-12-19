@@ -863,6 +863,7 @@ void y1_power_set_idle_sleep(bool allow_suspend)
          * IRQ context while backlight_thread holds disp_pwr_mtx in early_suspend). */
         y1_sysfs_write("/sys/power/autosleep", "off\n");
         y1_sysfs_write("/sys/power/wake_lock", "rockbox_active\n");
+        /* Leave the resume marker set if display suspend is still in progress. */
         if (pthread_mutex_trylock(&disp_pwr_mtx) == 0) {
             bool was_mem = mem_suspend_entered;
             mem_suspend_entered = false;
@@ -870,14 +871,13 @@ void y1_power_set_idle_sleep(bool allow_suspend)
             if (was_mem) {
                 y1_audio_reinit_if_open();
             }
-        } else {
-            mem_suspend_entered = false;
         }
         return;
     }
 
     pthread_mutex_lock(&disp_pwr_mtx);
-    if (y1_usb_is_storage_attached() || y1_bt_is_receiver_mode() || !early_suspended) {
+    if (y1_usb_is_storage_attached() || y1_bt_is_connected() ||
+        y1_bt_is_receiver_mode() || !early_suspended) {
         pthread_mutex_unlock(&disp_pwr_mtx);
         return;
     }
@@ -893,4 +893,3 @@ void y1_power_set_idle_sleep(bool allow_suspend)
     y1_log("[liby1-pwr] Released wakelocks for true mem suspend\n");
     pthread_mutex_unlock(&disp_pwr_mtx);
 }
-

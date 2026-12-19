@@ -2464,7 +2464,7 @@ const struct settings_list settings[] = {
                   "transparency plus", y1_rendering_changed),
 #endif
 #ifdef HAVE_ALBUMART
-    OFFON_SETTING(0, dynamic_colors, LANG_DYNAMIC_COLORS, true,
+    OFFON_SETTING(0, dynamic_colors, LANG_DYNAMIC_COLORS, false,
                   "dynamic colors", NULL),
     CHOICE_SETTING(0, dynamic_color_mode, LANG_DYNAMIC_COLOR_MODE,
                    DYNAMIC_COLOR_MODE_AUTO, "dynamic color mode",

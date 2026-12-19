@@ -51,6 +51,11 @@
 #include "../../../!nugget/main/liby1/include/liby1.h"
 #endif
 
+static int y1_rb_kbd_scale(int value, int dimension, int reference)
+{
+    return (value * dimension + reference / 2) / reference;
+}
+
 static int y1_rb_kbd_row_len(int layout, int lang, int page, int shift, int row, bool has_globe)
 {
     int n = 0;
@@ -96,6 +101,11 @@ static int y1_rockbox_figma_kbd(char *text, int buflen, const struct y1_kbd_conf
     int cursor = len;
     bool done = false;
     int ret = -1;
+    int screen_w = screens[SCREEN_MAIN].lcdwidth;
+    int screen_h = screens[SCREEN_MAIN].lcdheight;
+
+#define KBD_SCALE_X(value) y1_rb_kbd_scale(value, screen_w, 480)
+#define KBD_SCALE_Y(value) y1_rb_kbd_scale(value, screen_h, 360)
 
     FOR_NB_SCREENS(l)
         viewportmanager_theme_enable(l, false, NULL);
@@ -111,7 +121,9 @@ static int y1_rockbox_figma_kbd(char *text, int buflen, const struct y1_kbd_conf
 
         lcd_set_background(bg_col);
         lcd_set_foreground(text_col);
-        lcd_putsxy(24, 24, text);
+        int text_x = KBD_SCALE_X(24);
+        int text_y = KBD_SCALE_Y(24);
+        lcd_putsxy(text_x, text_y, text);
         int cw = 0, ch = 0;
         if (cursor > 0) {
             char tmp[256];
@@ -124,49 +136,56 @@ static int y1_rockbox_figma_kbd(char *text, int buflen, const struct y1_kbd_conf
             cw = 0;
         }
         lcd_set_foreground(text_col);
-        lcd_fillrect(24 + cw + 1, 22, 2, (ch > 16 ? ch : 20));
+        lcd_fillrect(text_x + cw + KBD_SCALE_X(1), KBD_SCALE_Y(22),
+                     KBD_SCALE_X(2), (ch > KBD_SCALE_Y(16) ? ch : KBD_SCALE_Y(20)));
 
-        int sy = 128;
+        int sy = KBD_SCALE_Y(128);
         lcd_set_foreground(sheet_col);
-        lcd_fillrect(0, sy, LCD_WIDTH, LCD_HEIGHT - sy);
+        lcd_fillrect(0, sy, screen_w, screen_h - sy);
 
-        int kw = 39, gap = 6, kh = 42;
+        int kw = KBD_SCALE_X(39), gap = KBD_SCALE_X(6);
+        int kh = KBD_SCALE_Y(42), row_gap = KBD_SCALE_Y(10);
         int n0 = 0;
         const char *const *r0 = y1_kbd_row_keys_lang(kcfg->layout, lang, page, shift, 0, &n0);
-        int x0 = (LCD_WIDTH - (n0 * kw + (n0 - 1) * gap)) / 2, y0 = sy + 16;
+        int x0 = (screen_w - (n0 * kw + (n0 - 1) * gap)) / 2;
+        int y0 = sy + KBD_SCALE_Y(16);
         for (int c = 0; c < n0; c++)
             y1_rb_kbd_draw_key(x0 + c * (kw + gap), y0, kw, kh, (row == 0 && col == c), r0[c]);
 
         int n1 = 0;
         const char *const *r1 = y1_kbd_row_keys_lang(kcfg->layout, lang, page, shift, 1, &n1);
-        int x1 = (LCD_WIDTH - (n1 * kw + (n1 - 1) * gap)) / 2, y1 = y0 + kh + 10;
+        int x1 = (screen_w - (n1 * kw + (n1 - 1) * gap)) / 2;
+        int y1 = y0 + kh + row_gap;
         for (int c = 0; c < n1; c++)
             y1_rb_kbd_draw_key(x1 + c * (kw + gap), y1, kw, kh, (row == 1 && col == c), r1[c]);
 
         int n2 = 0;
         const char *const *r2 = y1_kbd_row_keys_lang(kcfg->layout, lang, page, shift, 2, &n2);
-        int x2 = x0, y2 = y1 + kh + 10;
+        int x2 = x0, y2 = y1 + kh + row_gap;
         const char *sh_lbl = (page == 0 && shift == 2) ? "LOCK" : (shift > 0 ? "SHIFT*" : "SHIFT");
-        y1_rb_kbd_draw_key(x2, y2, 50, kh, (row == 2 && col == 0), sh_lbl);
+        y1_rb_kbd_draw_key(x2, y2, KBD_SCALE_X(50), kh, (row == 2 && col == 0), sh_lbl);
         int r2_mid_w = n2 * kw + (n2 - 1) * gap;
-        int cx = (LCD_WIDTH - r2_mid_w) / 2;
+        int cx = (screen_w - r2_mid_w) / 2;
         for (int c = 0; c < n2; c++) {
             y1_rb_kbd_draw_key(cx, y2, kw, kh, (row == 2 && col == c + 1), r2[c]);
             cx += kw + gap;
         }
-        y1_rb_kbd_draw_key(x0 + (n0 * kw + (n0 - 1) * gap) - 50, y2, 50, kh, (row == 2 && col == n2 + 1), "DEL");
+        y1_rb_kbd_draw_key(x0 + (n0 * kw + (n0 - 1) * gap) - KBD_SCALE_X(50),
+                           y2, KBD_SCALE_X(50), kh, (row == 2 && col == n2 + 1), "DEL");
 
-        int y3 = y2 + kh + 10, x3 = 20;
+        int y3 = y2 + kh + row_gap, x3 = KBD_SCALE_X(20);
         const char *m_lbl = (page == 1) ? y1_kbd_lang_short(lang) : "123";
         if (has_globe) {
-            int r3_w[6] = { 42, 50, 30, 30, 177, 81 };
+            int r3_w[6] = { KBD_SCALE_X(42), KBD_SCALE_X(50), KBD_SCALE_X(30),
+                            KBD_SCALE_X(30), KBD_SCALE_X(177), KBD_SCALE_X(81) };
             const char *r3_lb[6] = { y1_kbd_lang_short(lang), m_lbl, "<", ">", "SPACE", "ENTER" };
             for (int c = 0; c < 6; c++) {
                 y1_rb_kbd_draw_key(x3, y3, r3_w[c], kh, (row == 3 && col == c), r3_lb[c]);
                 x3 += r3_w[c] + gap;
             }
         } else {
-            int r3_w[5] = { 50, 30, 30, 225, 81 };
+            int r3_w[5] = { KBD_SCALE_X(50), KBD_SCALE_X(30), KBD_SCALE_X(30),
+                            KBD_SCALE_X(225), KBD_SCALE_X(81) };
             const char *r3_lb[5] = { m_lbl, "<", ">", "SPACE", "ENTER" };
             for (int c = 0; c < 5; c++) {
                 y1_rb_kbd_draw_key(x3, y3, r3_w[c], kh, (row == 3 && col == c), r3_lb[c]);
@@ -259,6 +278,8 @@ static int y1_rockbox_figma_kbd(char *text, int buflen, const struct y1_kbd_conf
 
     FOR_NB_SCREENS(l)
         viewportmanager_theme_enable(l, true, NULL);
+#undef KBD_SCALE_X
+#undef KBD_SCALE_Y
     return ret;
 }
 #endif /* INNIOASIS_Y1 */

@@ -555,15 +555,15 @@ int button_read_device(BDATA)
         /* On MT6572, PMIC/RTC/battery gauge IRQs periodically wake the kernel
          * from mem suspend without any user button press. Meanwhile, the hardware
          * matrix keypad (center button KEY_OK=232) has a 32-64ms debounce timer
-         * before emitting EV_KEY after GPIO wake. Wait up to 100ms for an
-         * in-flight wake-key EV_KEY and read it into newly_pressed so center
-         * button wake never gets dropped or re-suspended. */
-        if (!raw_wake_key && newly_pressed == 0
-#ifdef HAVE_SCROLLWHEEL
-            && wheel_ticks == 0
-#endif
-           ) {
-            if (poll(poll_fds, num_devices, 100) > 0) {
+         * before emitting EV_KEY after GPIO wake. Wait up to 100ms for center
+         * even if another key (such as SKIP) has already woken the device. */
+        if (!(newly_pressed & BUTTON_SELECT)) {
+            struct timespec wake_wait_start, wake_wait_now;
+            bool have_wake_wait_clock = clock_gettime(CLOCK_MONOTONIC, &wake_wait_start) == 0;
+            int wait_remaining_ms = 100;
+            while (wait_remaining_ms > 0 && !(newly_pressed & BUTTON_SELECT)) {
+                if (poll(poll_fds, num_devices, wait_remaining_ms) <= 0)
+                    break;
                 for (int i = 0; i < num_devices; i++) {
                     if (poll_fds[i].fd >= 0 && (poll_fds[i].revents & POLLIN) &&
                         !is_accdet_dev[i]) {
@@ -583,8 +583,19 @@ int button_read_device(BDATA)
                         }
                     }
                 }
+                if (!have_wake_wait_clock ||
+                    clock_gettime(CLOCK_MONOTONIC, &wake_wait_now) != 0)
+                    break;
+                int64_t elapsed_ns =
+                    ((int64_t)wake_wait_now.tv_sec - (int64_t)wake_wait_start.tv_sec) * 1000000000LL +
+                    ((int64_t)wake_wait_now.tv_nsec - (int64_t)wake_wait_start.tv_nsec);
+                wait_remaining_ms = 100 - (int)(elapsed_ns / 1000000LL);
             }
-            if (!raw_wake_key) {
+            if (!raw_wake_key && newly_pressed == 0
+#ifdef HAVE_SCROLLWHEEL
+                && wheel_ticks == 0
+#endif
+               ) {
                 extern bool y1_playback_active(void);
                 extern bool y1_audio_suspend_if_idle(void);
                 if (!y1_playback_active() && y1_audio_suspend_if_idle())
